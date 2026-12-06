@@ -1,5 +1,7 @@
 # Scoped proposal packages
 
+Latest library expansion: `table-line-glyphs-expanded-20261206.patch` adds24 matching glyph candidates (35 total) after the owner clarified “Matching glyphs for more controls.” The additions cover betting, casino actions, waitlists/invites, replay and utilities. Only the local glyph-review page displays the new controls; no additional live gameplay labels, monetary amounts, actions or rules were changed. It is a full replacement package against the same captured pre-glyph baseline; do not stack proposal packages. Final source-matching sheet and compact dark/light renders were independently reviewed with no supported defects.
+
 Current proposal: `table-line-glyphs-proposal-20261206.patch`. The owner rejected both earlier candidates and requested simple glyphs consisting of lines. This replacement contains uniform rounded line geometry, only the line set in the generated runtime, and a single local preview. It preserves the original labels/tooltips, accessible names, visible bot costs and normal handlers. Source-matching dark/light previews and a fresh independent visual review passed. Earlier Filled/Objects source remains historical; it is not active or approved. The replacement patch is complete against the same pre-task baseline; do not stack it on top of the old proposal patch.
 
 Superseded: `table-glyphs-proposal-20261206.patch` contains the earlier Filled/Objects exploratory deltas, layered on the inherited Mini2 source snapshot. Both glyph directions were rejected. It is retained as proposal history only.

@@ -1,0 +1,363 @@
+--- a/src/routes/table/[id]/+page.svelte
++++ b/src/routes/table/[id]/+page.svelte
+@@ -1,6 +1,7 @@
+ <script>
+   import { onMount, onDestroy, untrack } from "svelte";
+   import Icon from "$lib/components/Icon.svelte";
++  import TableGlyphButton from "$lib/poker/components/TableGlyphButton.svelte";
+   import { goto } from "$app/navigation";
+   import { poker } from "$lib/poker/client.svelte.js";
+   import { voice } from "$lib/poker/voice.svelte.js";
+@@ -323,18 +324,22 @@
+ 
+     <div class="dock-side">
+       {#if view && !watching && !turn}
+-        <button type="button" class="btn btn-secondary watch-btn" onclick={watchLast} disabled={watchBusy}>{watchBusy ? tr("ring.loading") : tr("table.watchLast")}</button>
++        <TableGlyphButton glyph="replay" label={watchBusy ? tr("ring.loading") : tr("table.watchLast")} onclick={watchLast} disabled={watchBusy} busy={watchBusy} />
+       {/if}
+       {#if isSeated}
+         <div class="seat-controls">
+-          <button type="button" class="btn btn-secondary" onclick={stand}>{tr("table.stand")}</button>
+-          <button class="btn btn-secondary" onclick={toggleSitOut}>{tr(mySeat.sittingOut ? "table.sitBack" : "table.sitOut")}</button>
+-          <button class="btn btn-secondary" onclick={() => (rebuyOpen = true)} disabled={rebuyMax <= 0}>{tr("table.rebuy")}</button>
++          <TableGlyphButton glyph="stand" label={tr("table.stand")} onclick={stand} />
++          <TableGlyphButton glyph={mySeat.sittingOut ? "sit-back" : "sit-out"} label={tr(mySeat.sittingOut ? "table.sitBack" : "table.sitOut")} active={mySeat.sittingOut} onclick={toggleSitOut} />
++          <TableGlyphButton glyph="rebuy" label={tr("table.rebuy")} onclick={() => (rebuyOpen = true)} disabled={rebuyMax <= 0} />
+         </div>
+         {#if hasOpenSeat}
+           <div class="bot-controls">
+-            <button class="btn btn-secondary" onclick={addBot} disabled={!canAffordBot}>{tr("table.addBot")}</button>
+-            <span class="muted small" title={tr("table.botStakeHelp")}>{tr("table.botStake", { amount: botStake.toLocaleString() })}{#if !canAffordBot} · {tr("table.insufficient")}{/if}</span>
++            <TableGlyphButton glyph="bot-add" label={tr("table.addBot")}
++              tooltip={`${tr("table.addBot")} · ${tr("table.botStake", { amount: botStake.toLocaleString() })}. ${tr("table.botStakeHelp")}`}
++              onclick={addBot} disabled={!canAffordBot} />
++            <span class="muted small bot-price" data-tip={tr("table.botStakeHelp")} aria-label={tr("table.botStake", { amount: botStake.toLocaleString() })}>
++              <Chip value={botStake} size={14} />{botStake.toLocaleString()}{#if !canAffordBot} · {tr("table.insufficient")}{/if}
++            </span>
+           </div>
+         {/if}
+       {:else if me && view && !hasOpenSeat}
+@@ -387,7 +392,7 @@
+   .signin { color: var(--muted); font-size: 13px; }
+   .replaying { font-size: 12.5px; font-weight: 700; padding: 5px 12px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--text); }
+   .live-btn { margin-left: 4px; }
+-  .watch-btn { font-size: 12.5px; }
++  .bot-price { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+   .signin a { color: var(--hero); }
+   .hud-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+   .wallet { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px 5px 8px; border-radius: 999px; background: var(--surface); color: var(--gold-ink); font-weight: 800; font-size: 13px; text-decoration: none; box-shadow: var(--shadow-card); font-variant-numeric: tabular-nums; }
+--- a/src/lib/poker/components/VoiceBar.svelte
++++ b/src/lib/poker/components/VoiceBar.svelte
+@@ -1,7 +1,7 @@
+ <script>
+   import { voice } from "$lib/poker/voice.svelte.js";
+-  import Icon from "$lib/components/Icon.svelte";
+-  import { fly, fade, scale } from "svelte/transition";
++  import TableGlyphButton from "./TableGlyphButton.svelte";
++  import { fade, scale } from "svelte/transition";
+   import { flip } from "svelte/animate";
+   import { d, DUR } from "$lib/motion.js";
+   import { useTranslation } from "$lib/i18n/context.js";
+@@ -12,13 +12,9 @@
+ </script>
+ 
+ <div class="voice-bar">
+-  <button class="btn btn-sm btn-secondary" class:btn-danger={voice.active} onclick={toggle}>
+-    {#if voice.active}{tr("voice.leave")}{:else}<Icon name="mic" size={15} /> {tr("voice.join")}{/if}
+-  </button>
++  <TableGlyphButton glyph={voice.active ? "voice-leave" : "voice-join"} label={tr(voice.active ? "voice.leave" : "voice.join")} danger={voice.active} onclick={toggle} />
+   {#if voice.active}
+-    <button class="btn btn-sm btn-secondary" transition:fly={{ x: d(-8), duration: d(DUR.base) }} onclick={() => voice.toggleMute()}>
+-      <Icon name={voice.muted ? "mic-off" : "mic"} size={15} /> {tr(voice.muted ? "voice.unmute" : "voice.mute")}
+-    </button>
++    <TableGlyphButton glyph={voice.muted ? "mic-off" : "mic-on"} label={tr(voice.muted ? "voice.unmute" : "voice.mute")} active={voice.muted} onclick={() => voice.toggleMute()} />
+     {#each Object.entries(voice.peers) as [id, p] (id)}
+       <span class="peer" class:on={p.state === "connected"} title={p.state}
+         in:scale={{ start: 0.8, duration: d(DUR.base) }} out:fade={{ duration: d(DUR.fast) }} animate:flip={{ duration: d(DUR.base) }}>
+--- a/src/lib/poker/components/TableChat.svelte
++++ b/src/lib/poker/components/TableChat.svelte
+@@ -6,6 +6,7 @@
+   // history).
+ 
+   import { onMount } from "svelte";
++  import TableGlyphButton from "./TableGlyphButton.svelte";
+   import { fly } from "svelte/transition";
+   import { d, DUR } from "$lib/motion.js";
+   import { useLocale, useTranslation } from "$lib/i18n/context.js";
+@@ -91,7 +92,7 @@
+       bind:value={draft}
+       onkeydown={onKey}
+     />
+-    <button class="btn" onclick={send} disabled={!draft.trim()}>{tr("tableChat.send")}</button>
++    <TableGlyphButton glyph="send" label={tr("tableChat.send")} onclick={send} disabled={!draft.trim()} />
+   </div>
+ </div>
+ 
+@@ -141,5 +142,4 @@
+     flex: 1 1 auto;
+     min-width: 0;
+   }
+-  .compose .btn { flex: 0 0 auto; }
+ </style>
+--- /dev/null
++++ b/src/lib/poker/components/TableGlyph.svelte
+@@ -0,0 +1,11 @@
++<script>
++  import { TABLE_GLYPHS } from "$lib/table-glyphs.js";
++  let { name, size = 22 } = $props();
++  const markup = $derived(TABLE_GLYPHS.line[name] || "");
++</script>
++
++<svg width={size} height={size} viewBox="0 0 96 96" aria-hidden="true" focusable="false">{@html markup}</svg>
++
++<style>
++  svg { display: block; flex: none; }
++</style>
+--- /dev/null
++++ b/src/lib/poker/components/TableGlyphButton.svelte
+@@ -0,0 +1,24 @@
++<script>
++  import TableGlyph from "./TableGlyph.svelte";
++  let { glyph, label, tooltip = null, onclick, disabled = false, active = false, danger = false, busy = false } = $props();
++</script>
++
++<span class="glyph-control" data-tip={tooltip || label}>
++  <button type="button" class="btn btn-secondary table-glyph-button" class:is-active={active || danger}
++    {onclick} {disabled} aria-label={label} aria-busy={busy || undefined}>
++    <TableGlyph name={glyph} />
++    <span class="glyph-label">{label}</span>
++  </button>
++</span>
++
++<style>
++  .glyph-control { display: inline-flex; flex: none; }
++  .table-glyph-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 36px; height: 34px; padding: 6px; }
++  .table-glyph-button:hover { background: var(--control-bg); color: var(--text); filter: brightness(1.08); }
++  .table-glyph-button.is-active { background: var(--surface); color: var(--text); }
++  .glyph-label { display: none; }
++  @media (hover: none), (pointer: coarse) {
++    .table-glyph-button { width: auto; min-width: 44px; min-height: 44px; height: auto; padding: 8px 10px; }
++    .glyph-label { display: inline; }
++  }
++</style>
+--- /dev/null
++++ b/src/lib/poker/components/TableGlyphPreview.svelte
+@@ -0,0 +1,42 @@
++<script>
++  import { useTranslation } from "$lib/i18n/context.js";
++  import TableGlyphButton from "./TableGlyphButton.svelte";
++  import TableChat from "./TableChat.svelte";
++  import Chip from "./Chip.svelte";
++  const tr = useTranslation();
++  let sittingOut = $state(false), voiceJoined = $state(false), muted = $state(false), rebuyOpen = $state(false);
++  let messages = $state([]);
++  let notice = $state("");
++  function show(text) { notice = text; }
++</script>
++
++<section class="control-preview" aria-label="Line glyph controls">
++  <TableChat {messages} onSend={(text) => { messages = [...messages, { from: "Alex", text, ts: Date.now() }]; }} />
++  <div class="controls">
++    <div class="control-row">
++      <TableGlyphButton glyph="replay" label={tr("table.watchLast")} onclick={() => show(tr("table.watchLast"))} />
++      <TableGlyphButton glyph="stand" label={tr("table.stand")} onclick={() => show(tr("table.stand"))} />
++      <TableGlyphButton glyph={sittingOut ? "sit-back" : "sit-out"} label={tr(sittingOut ? "table.sitBack" : "table.sitOut")} active={sittingOut} onclick={() => { sittingOut = !sittingOut; }} />
++      <TableGlyphButton glyph="rebuy" label={tr("table.rebuy")} onclick={() => { rebuyOpen = !rebuyOpen; }} />
++    </div>
++    <div class="control-row">
++      <TableGlyphButton glyph="bot-add" label={tr("table.addBot")} tooltip={`${tr("table.addBot")} · ${tr("table.botStake", {amount: "100"})}. ${tr("table.botStakeHelp")}`} onclick={() => show(tr("table.addBot"))} />
++      <span class="price" data-tip={tr("table.botStakeHelp")} aria-label={tr("table.botStake", { amount: "100" })}><Chip value={100} size={14} />100</span>
++      <TableGlyphButton glyph={voiceJoined ? "voice-leave" : "voice-join"} label={tr(voiceJoined ? "voice.leave" : "voice.join")} danger={voiceJoined} onclick={() => { voiceJoined = !voiceJoined; }} />
++      {#if voiceJoined}
++        <TableGlyphButton glyph={muted ? "mic-off" : "mic-on"} label={tr(muted ? "voice.unmute" : "voice.mute")} active={muted} onclick={() => { muted = !muted; }} />
++      {/if}
++    </div>
++    {#if rebuyOpen}<div class="preview-feedback" role="status">{tr("table.rebuy")}</div>{/if}
++    {#if notice}<div class="preview-feedback" role="status">{notice}</div>{/if}
++  </div>
++</section>
++
++<style>
++  .control-preview { display: grid; grid-template-columns: minmax(210px, 1.4fr) minmax(200px, 1fr); gap: 12px; align-items: center; }
++  .controls { display: grid; gap: 8px; }
++  .control-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
++  .price { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
++  .preview-feedback { color: var(--muted); font-size: 13px; }
++  @media (max-width: 680px) { .control-preview { grid-template-columns: 1fr; } }
++</style>
+--- /dev/null
++++ b/src/lib/table-glyphs.js
+@@ -0,0 +1,3 @@
++// Generated by design/table-glyphs/build.mjs. Simple line proposal, December 2026.
++export const TABLE_GLYPHS = {"line":{"stand":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M9 12h12M17 8l4 4-4 4\"/></g>","sit-out":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 5v14M16 5v14\"/></g>","sit-back":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 4l12 8-12 8Z\"/></g>","rebuy":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v8M8 12h8\"/></g>","bot-add":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4\" y=\"7\" width=\"15\" height=\"12\" rx=\"3\"/><path d=\"M11.5 3v4M2 11v4M21 11v4M8 15h7M8 11h.01M15 11h.01\"/></g>","replay":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 9a8 8 0 1 1 0 6M4 4v5h5M12 8v5l3 2\"/></g>","voice-join":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 13v-2a8 8 0 0 1 16 0v2\"/><rect x=\"3\" y=\"11\" width=\"4\" height=\"8\" rx=\"2\"/><rect x=\"17\" y=\"11\" width=\"4\" height=\"8\" rx=\"2\"/></g>","voice-leave":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 13v-2a8 8 0 0 1 16 0v2\"/><rect x=\"3\" y=\"11\" width=\"4\" height=\"8\" rx=\"2\"/><rect x=\"17\" y=\"11\" width=\"4\" height=\"8\" rx=\"2\"/><path d=\"M10 19l4 4M14 19l-4 4\"/></g>","mic-on":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"9\" y=\"2\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8\"/></g>","mic-off":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 5a3 3 0 0 1 6 0v4M9 9v2a3 3 0 0 0 4 2.8M5 10v2a7 7 0 0 0 12 4.9M19 10v2M12 19v3M8 22h8M3 3l18 18\"/></g>","send":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M21 3L10 14M21 3l-7 18-4-7-7-4Z\"/></g>","fold":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 7H3v14h11v-2\"/><rect x=\"7\" y=\"3\" width=\"13\" height=\"15\" rx=\"2\"/><path d=\"M11 7l5 6M16 7l-5 6\"/></g>","check":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12l4 4L19 6\"/></g>","call":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M8 10h8M8 14h8\"/></g>","raise":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 20V4M6 10l6-6 6 6\"/></g>","bet":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3v8M8 7l4 4 4-4\"/><ellipse cx=\"12\" cy=\"17\" rx=\"8\" ry=\"3\"/><path d=\"M4 17v3c0 1.7 3.6 3 8 3s8-1.3 8-3v-3\"/></g>","all-in":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><ellipse cx=\"7\" cy=\"9\" rx=\"5\" ry=\"2\"/><path d=\"M2 9v9c0 1.1 2.2 2 5 2s5-.9 5-2V9M2 13c0 1.1 2.2 2 5 2M2 17c0 1.1 2.2 2 5 2M15 12h7M19 9l3 3-3 3\"/></g>","clear":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 13l8-9a2 2 0 0 1 3-.1l6 5.5a2 2 0 0 1 .1 3L14 20H9l-5-4a2 2 0 0 1 0-3ZM9 8l9 8M9 20h13\"/></g>","skip":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 5l11 7-11 7ZM20 5v14\"/></g>","spin":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 10a8 8 0 0 0-14-4L3 9M3 4v5h5M4 14a8 8 0 0 0 14 4l3-3M16 15h5v5\"/></g>","ante":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3v8M8 7l4 4 4-4\"/><ellipse cx=\"12\" cy=\"17\" rx=\"8\" ry=\"3\"/><path d=\"M4 17v3c0 1.7 3.6 3 8 3s8-1.3 8-3v-3\"/></g>","hit":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"3\" width=\"13\" height=\"18\" rx=\"2\"/><path d=\"M16 11h6M19 8v6\"/></g>","hold":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 12V7a1.5 1.5 0 0 1 3 0v4M10 11V4.5a1.5 1.5 0 0 1 3 0V11M13 11V6a1.5 1.5 0 0 1 3 0v6M16 12V9a1.5 1.5 0 0 1 3 0v7a6 6 0 0 1-6 6h-1c-3 0-4.5-2-6-4l-3-4a1.5 1.5 0 0 1 2-2l2 2\"/></g>","waitlist-join":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 5h11M3 10h11M3 15h7M3 20h7\"/><path d=\"M18 12v8M14 16h8\"/></g>","waitlist-leave":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 5h11M3 10h11M3 15h7M3 20h7\"/><path d=\"M14 16h8\"/></g>","invite":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M2 21v-2a7 7 0 0 1 14 0v2M19.5 9v8M16 13h7\"/></g>","bot-remove":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"7\" width=\"12\" height=\"12\" rx=\"3\"/><path d=\"M9 3v4M1 11v4M5.5 11h.01M12 11h.01M6 15h6M18 15h5\"/></g>","replay-start":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 4v16M19 5l-8 7 8 7\"/></g>","replay-back":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M16 5l-8 7 8 7\"/></g>","replay-forward":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 5l8 7-8 7\"/></g>","replay-end":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M19 4v16M5 5l8 7-8 7\"/></g>","settings":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 3v5M5 13v8M12 3v10M12 18v3M19 3v2M19 10v11\"/><circle cx=\"5\" cy=\"10.5\" r=\"2.5\"/><circle cx=\"12\" cy=\"15.5\" r=\"2.5\"/><circle cx=\"19\" cy=\"7.5\" r=\"2.5\"/></g>","help":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M9 8a3 3 0 0 1 6 1c0 2-3 2-3 4M12 17h.01\"/></g>","sound-on":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11 4L6 8H3v8h3l5 4Z\"/><path d=\"M15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14\"/></g>","sound-off":"<g transform=\"scale(4)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11 4L6 8H3v8h3l5 4Z\"/><path d=\"M16 9l6 6M22 9l-6 6\"/></g>"}};
++export const TABLE_GLYPH_GROUPS = [{"label":"Betting","items":[{"glyph":"fold","key":"action.fold"},{"glyph":"check","key":"action.check"},{"glyph":"call","key":"action.call"},{"glyph":"raise","key":"seat.action.raise"},{"glyph":"bet","key":"action.bet"},{"glyph":"all-in","key":"action.allIn"}]},{"label":"Casino","items":[{"glyph":"clear","key":"casino.clear"},{"glyph":"skip","key":"casino.skip"},{"glyph":"spin","key":"casino.spin"},{"glyph":"ante","key":"banked.ante"},{"glyph":"hit","key":"banked.hit"},{"glyph":"hold","key":"banked.stand"}]},{"label":"Table","items":[{"glyph":"waitlist-join","key":"table.joinWaitlist"},{"glyph":"waitlist-leave","key":"table.leaveWaitlist"},{"glyph":"invite","label":"Invite"},{"glyph":"bot-remove","label":"Remove bot"}]},{"label":"Replay","items":[{"glyph":"replay-start","label":"To the start"},{"glyph":"replay-back","label":"Step back"},{"glyph":"replay-forward","label":"Step forward"},{"glyph":"replay-end","label":"To the result"}]},{"label":"Utilities","items":[{"glyph":"settings","label":"Settings"},{"glyph":"help","label":"Help"},{"glyph":"sound-on","label":"Sound on"},{"glyph":"sound-off","label":"Sound off"}]}];
+--- /dev/null
++++ b/src/routes/design/table-glyphs/+page.svelte
+@@ -0,0 +1,58 @@
++<script>
++  import { provideLocale } from "$lib/i18n/context.js";
++  import { translate } from "$lib/i18n/index.js";
++  import { staticCopy } from "$lib/i18n/static-copy.js";
++  import { TABLE_GLYPH_GROUPS } from "$lib/table-glyphs.js";
++  import TableGlyphButton from "$lib/poker/components/TableGlyphButton.svelte";
++  import { onMount } from "svelte";
++  import TableGlyphPreview from "$lib/poker/components/TableGlyphPreview.svelte";
++  let locale = $state("en");
++  provideLocale(() => locale);
++  let light = $state(false);
++  onMount(() => {
++    const original = document.documentElement.dataset.theme;
++    return () => { document.documentElement.dataset.theme = original || "dark"; };
++  });
++  function toggleTheme() { light = !light; document.documentElement.dataset.theme = light ? "light" : "dark"; }
++  const labelFor = (item) => item.key ? translate(locale, item.key) : staticCopy(locale, item.label);
++</script>
++
++<svelte:head><title>Table glyphs — Bluff Valley</title></svelte:head>
++
++<main class="glyph-review">
++  <div class="review-head">
++    <h1>Table controls</h1>
++    <div class="review-options">
++      <button class="btn btn-secondary btn-sm" onclick={toggleTheme}>{light ? "Dark" : "Light"}</button>
++      <button class="btn btn-secondary btn-sm" onclick={() => { locale = locale === "en" ? "zh-CN" : "en"; }}>{locale === "en" ? "中文" : "English"}</button>
++    </div>
++  </div>
++  <div class="glyph-library" aria-label="Additional line glyphs">
++    {#each TABLE_GLYPH_GROUPS as group}
++      <section class="glyph-group" aria-label={group.label}>
++        <h2>{staticCopy(locale, group.label)}</h2>
++        <div class="glyph-row">
++          {#each group.items as item}
++            <TableGlyphButton glyph={item.glyph} label={labelFor(item)} />
++          {/each}
++        </div>
++      </section>
++    {/each}
++  </div>
++  <section class="candidate" aria-label="Line glyph proposal">
++    <TableGlyphPreview />
++  </section>
++</main>
++
++<style>
++  .glyph-review { max-width: 980px; margin: 20px auto; padding: 0 18px; display: grid; gap: 28px; }
++  .review-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
++  .review-options { display: flex; align-items: center; gap: 8px; }
++  h1 { font-size: 26px; margin: 0; }
++  .candidate { min-width: 0; }
++  .glyph-library { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 40px; }
++  .glyph-group { display: grid; gap: 10px; }
++  .glyph-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
++  h2 { font-family: var(--f-body); font-size: 14px; margin: 0; }
++  @media (max-width: 680px) { .glyph-library { grid-template-columns: 1fr; } }
++</style>
+--- /dev/null
++++ b/design/table-glyphs/build.mjs
+@@ -0,0 +1,11 @@
++import { writeFileSync } from "node:fs";
++import { GLYPHS as base } from "./line/glyphs.mjs";
++import { ADDITIONAL_GLYPHS, ADDITIONAL_GROUPS } from "./line/additional.mjs";
++const line = { ...base, ...ADDITIONAL_GLYPHS };
++
++const keys = ["stand", "sit-out", "sit-back", "rebuy", "bot-add", "replay", "voice-join", "voice-leave", "mic-on", "mic-off", "send"];
++for (const [name, glyphs] of Object.entries({ line })) {
++  for (const key of keys) if (!glyphs[key]) throw new Error(`${name}: missing ${key}`);
++}
++writeFileSync(new URL("../../src/lib/table-glyphs.js", import.meta.url),
++  `// Generated by design/table-glyphs/build.mjs. Simple line proposal, December 2026.\nexport const TABLE_GLYPHS = ${JSON.stringify({line})};\nexport const TABLE_GLYPH_GROUPS = ${JSON.stringify(ADDITIONAL_GROUPS)};\n`);
+--- /dev/null
++++ b/design/table-glyphs/line/glyphs.mjs
+@@ -0,0 +1,19 @@
++// Simple line glyphs. 24-unit geometry scaled to the existing 96-unit wrapper.
++// One 1.8-unit stroke, round caps/joins, open interiors, no fills or shading.
++export const line = (body) => `<g transform="scale(4)" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${body}</g>`;
++const headphones = '<path d="M4 13v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="11" width="4" height="8" rx="2"/><rect x="17" y="11" width="4" height="8" rx="2"/>';
++const mic = '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/>';
++
++export const GLYPHS = Object.freeze({
++  stand: line('<path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M9 12h12M17 8l4 4-4 4"/>'),
++  'sit-out': line('<path d="M8 5v14M16 5v14"/>'),
++  'sit-back': line('<path d="M8 4l12 8-12 8Z"/>'),
++  rebuy: line('<circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/>'),
++  'bot-add': line('<rect x="4" y="7" width="15" height="12" rx="3"/><path d="M11.5 3v4M2 11v4M21 11v4M8 15h7M8 11h.01M15 11h.01"/>'),
++  replay: line('<path d="M4 9a8 8 0 1 1 0 6M4 4v5h5M12 8v5l3 2"/>'),
++  'voice-join': line(headphones),
++  'voice-leave': line(headphones + '<path d="M10 19l4 4M14 19l-4 4"/>'),
++  'mic-on': line(mic),
++  'mic-off': line('<path d="M9 5a3 3 0 0 1 6 0v4M9 9v2a3 3 0 0 0 4 2.8M5 10v2a7 7 0 0 0 12 4.9M19 10v2M12 19v3M8 22h8M3 3l18 18"/>'),
++  send: line('<path d="M21 3L10 14M21 3l-7 18-4-7-7-4Z"/>')
++});
+--- /dev/null
++++ b/design/table-glyphs/line/additional.mjs
+@@ -0,0 +1,58 @@
++import { line } from "./glyphs.mjs";
++
++// Additional controls in the same line style. These are review candidates;
++// monetary action labels/amounts are not replaced in live gameplay by this sheet.
++const bet = '<path d="M12 3v8M8 7l4 4 4-4"/><ellipse cx="12" cy="17" rx="8" ry="3"/><path d="M4 17v3c0 1.7 3.6 3 8 3s8-1.3 8-3v-3"/>';
++const list = '<path d="M3 5h11M3 10h11M3 15h7M3 20h7"/>';
++const speaker = '<path d="M11 4L6 8H3v8h3l5 4Z"/>';
++export const ADDITIONAL_GLYPHS = Object.freeze({
++  fold: line('<path d="M5 7H3v14h11v-2"/><rect x="7" y="3" width="13" height="15" rx="2"/><path d="M11 7l5 6M16 7l-5 6"/>'),
++  check: line('<path d="M5 12l4 4L19 6"/>'),
++  call: line('<circle cx="12" cy="12" r="8"/><path d="M8 10h8M8 14h8"/>'),
++  raise: line('<path d="M12 20V4M6 10l6-6 6 6"/>'),
++  bet: line(bet),
++  'all-in': line('<ellipse cx="7" cy="9" rx="5" ry="2"/><path d="M2 9v9c0 1.1 2.2 2 5 2s5-.9 5-2V9M2 13c0 1.1 2.2 2 5 2M2 17c0 1.1 2.2 2 5 2M15 12h7M19 9l3 3-3 3"/>'),
++  clear: line('<path d="M4 13l8-9a2 2 0 0 1 3-.1l6 5.5a2 2 0 0 1 .1 3L14 20H9l-5-4a2 2 0 0 1 0-3ZM9 8l9 8M9 20h13"/>'),
++  skip: line('<path d="M5 5l11 7-11 7ZM20 5v14"/>'),
++  spin: line('<path d="M20 10a8 8 0 0 0-14-4L3 9M3 4v5h5M4 14a8 8 0 0 0 14 4l3-3M16 15h5v5"/>'),
++  ante: line(bet),
++  hit: line('<rect x="3" y="3" width="13" height="18" rx="2"/><path d="M16 11h6M19 8v6"/>'),
++  hold: line('<path d="M7 12V7a1.5 1.5 0 0 1 3 0v4M10 11V4.5a1.5 1.5 0 0 1 3 0V11M13 11V6a1.5 1.5 0 0 1 3 0v6M16 12V9a1.5 1.5 0 0 1 3 0v7a6 6 0 0 1-6 6h-1c-3 0-4.5-2-6-4l-3-4a1.5 1.5 0 0 1 2-2l2 2"/>'),
++  'waitlist-join': line(list + '<path d="M18 12v8M14 16h8"/>'),
++  'waitlist-leave': line(list + '<path d="M14 16h8"/>'),
++  invite: line('<circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M19.5 9v8M16 13h7"/>'),
++  'bot-remove': line('<rect x="3" y="7" width="12" height="12" rx="3"/><path d="M9 3v4M1 11v4M5.5 11h.01M12 11h.01M6 15h6M18 15h5"/>'),
++  'replay-start': line('<path d="M5 4v16M19 5l-8 7 8 7"/>'),
++  'replay-back': line('<path d="M16 5l-8 7 8 7"/>'),
++  'replay-forward': line('<path d="M8 5l8 7-8 7"/>'),
++  'replay-end': line('<path d="M19 4v16M5 5l8 7-8 7"/>'),
++  settings: line('<path d="M5 3v5M5 13v8M12 3v10M12 18v3M19 3v2M19 10v11"/><circle cx="5" cy="10.5" r="2.5"/><circle cx="12" cy="15.5" r="2.5"/><circle cx="19" cy="7.5" r="2.5"/>'),
++  help: line('<circle cx="12" cy="12" r="9"/><path d="M9 8a3 3 0 0 1 6 1c0 2-3 2-3 4M12 17h.01"/>'),
++  'sound-on': line(speaker + '<path d="M15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/>'),
++  'sound-off': line(speaker + '<path d="M16 9l6 6M22 9l-6 6"/>')
++});
++
++export const ADDITIONAL_GROUPS = [
++  { label: "Betting", items: [
++    { glyph: "fold", key: "action.fold" }, { glyph: "check", key: "action.check" },
++    { glyph: "call", key: "action.call" }, { glyph: "raise", key: "seat.action.raise" },
++    { glyph: "bet", key: "action.bet" }, { glyph: "all-in", key: "action.allIn" }
++  ] },
++  { label: "Casino", items: [
++    { glyph: "clear", key: "casino.clear" }, { glyph: "skip", key: "casino.skip" },
++    { glyph: "spin", key: "casino.spin" }, { glyph: "ante", key: "banked.ante" },
++    { glyph: "hit", key: "banked.hit" }, { glyph: "hold", key: "banked.stand" }
++  ] },
++  { label: "Table", items: [
++    { glyph: "waitlist-join", key: "table.joinWaitlist" }, { glyph: "waitlist-leave", key: "table.leaveWaitlist" },
++    { glyph: "invite", label: "Invite" }, { glyph: "bot-remove", label: "Remove bot" }
++  ] },
++  { label: "Replay", items: [
++    { glyph: "replay-start", label: "To the start" }, { glyph: "replay-back", label: "Step back" },
++    { glyph: "replay-forward", label: "Step forward" }, { glyph: "replay-end", label: "To the result" }
++  ] },
++  { label: "Utilities", items: [
++    { glyph: "settings", label: "Settings" }, { glyph: "help", label: "Help" },
++    { glyph: "sound-on", label: "Sound on" }, { glyph: "sound-off", label: "Sound off" }
++  ] }
++];
+--- /dev/null
++++ b/design/table-glyphs/line/rationale.md
+@@ -0,0 +1,9 @@
++# Simple line glyphs
++
++Owner correction, December 6: both Filled and Objects were rejected; glyphs should be simple and consist of lines. This direction supersedes the older filled-shape, stepped-lighting and two-tone constraints for this Bluff Valley shared-control pass. No other project icon set changes.
++
++Eleven glyphs use 24-unit geometry, a uniform 1.8-unit stroke, rounded caps/joins and open interiors. Color inherits the existing neutral text token in both themes. State differences use recognizable shapes: pause/play, headphones/exit mark, microphone/slash. Stand uses the familiar exit arrow; Rebuy uses circle-plus. There are no shaded surfaces, colored badges, decorative fills or miniature objects.
++
++Initial rendered review simplified Rebuy by removing an unnecessary outer arc. Final app screenshots and 22px/64px sheet match the current source. A fresh reviewer checked actual dark and active light renders, geometry, stroke consistency, unclipped bounds and preserved accessible names; no actionable findings remain. Original translated hover/focus labels, visible bot stake amounts and normal handlers remain unchanged. Owner approval for integration is still pending.
++
++The owner then requested matching glyphs for more controls, not more alternatives for the same controls. `additional.mjs` adds24 candidates across betting, casino, table, replay and utilities, for35 total. The existing line wrapper supplies the same stroke/rounding/color. Bet and Ante deliberately share the stake-placement picture; table Stand (exit) and Blackjack Stand (hold) use different pictures because their actions differ. The expanded preview uses original translated action names on hover/focus. Additional gameplay action labels and amounts have not been replaced in live play.
