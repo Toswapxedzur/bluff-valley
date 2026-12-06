@@ -1,0 +1,558 @@
+--- a/src/routes/table/[id]/+page.svelte
++++ b/src/routes/table/[id]/+page.svelte
+@@ -1,6 +1,8 @@
+ <script>
+-  import { onMount, onDestroy, untrack } from "svelte";
++  import { onMount, onDestroy, untrack, setContext } from "svelte";
++  import { page } from "$app/stores";
+   import Icon from "$lib/components/Icon.svelte";
++  import TableGlyphButton from "$lib/poker/components/TableGlyphButton.svelte";
+   import { goto } from "$app/navigation";
+   import { poker } from "$lib/poker/client.svelte.js";
+   import { voice } from "$lib/poker/voice.svelte.js";
+@@ -29,6 +31,8 @@
+ 
+   let { data } = $props();
+   const tr = useTranslation();
++  // Local design comparison; both candidates preserve the same action handlers.
++  setContext("table-glyph-style", () => $page.url.searchParams.get("glyphs") === "objects" ? "objects" : "filled");
+   const playerMessages = usePlayerMessages();
+   const variant = (key) => {
+     const label = tr(`variant.${key}`);
+@@ -323,18 +327,22 @@
+ 
+     <div class="dock-side">
+       {#if view && !watching && !turn}
+-        <button type="button" class="btn btn-secondary watch-btn" onclick={watchLast} disabled={watchBusy}>{watchBusy ? tr("ring.loading") : tr("table.watchLast")}</button>
++        <TableGlyphButton glyph="replay" label={watchBusy ? tr("ring.loading") : tr("table.watchLast")} onclick={watchLast} disabled={watchBusy} busy={watchBusy} />
+       {/if}
+       {#if isSeated}
+         <div class="seat-controls">
+-          <button type="button" class="btn btn-secondary" onclick={stand}>{tr("table.stand")}</button>
+-          <button class="btn btn-secondary" onclick={toggleSitOut}>{tr(mySeat.sittingOut ? "table.sitBack" : "table.sitOut")}</button>
+-          <button class="btn btn-secondary" onclick={() => (rebuyOpen = true)} disabled={rebuyMax <= 0}>{tr("table.rebuy")}</button>
++          <TableGlyphButton glyph="stand" label={tr("table.stand")} onclick={stand} />
++          <TableGlyphButton glyph={mySeat.sittingOut ? "sit-back" : "sit-out"} label={tr(mySeat.sittingOut ? "table.sitBack" : "table.sitOut")} active={mySeat.sittingOut} onclick={toggleSitOut} />
++          <TableGlyphButton glyph="rebuy" label={tr("table.rebuy")} onclick={() => (rebuyOpen = true)} disabled={rebuyMax <= 0} />
+         </div>
+         {#if hasOpenSeat}
+           <div class="bot-controls">
+-            <button class="btn btn-secondary" onclick={addBot} disabled={!canAffordBot}>{tr("table.addBot")}</button>
+-            <span class="muted small" title={tr("table.botStakeHelp")}>{tr("table.botStake", { amount: botStake.toLocaleString() })}{#if !canAffordBot} · {tr("table.insufficient")}{/if}</span>
++            <TableGlyphButton glyph="bot-add" label={tr("table.addBot")}
++              tooltip={`${tr("table.addBot")} · ${tr("table.botStake", { amount: botStake.toLocaleString() })}. ${tr("table.botStakeHelp")}`}
++              onclick={addBot} disabled={!canAffordBot} />
++            <span class="muted small bot-price" data-tip={tr("table.botStakeHelp")} aria-label={tr("table.botStake", { amount: botStake.toLocaleString() })}>
++              <Chip value={botStake} size={14} />{botStake.toLocaleString()}{#if !canAffordBot} · {tr("table.insufficient")}{/if}
++            </span>
+           </div>
+         {/if}
+       {:else if me && view && !hasOpenSeat}
+@@ -387,7 +395,7 @@
+   .signin { color: var(--muted); font-size: 13px; }
+   .replaying { font-size: 12.5px; font-weight: 700; padding: 5px 12px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--text); }
+   .live-btn { margin-left: 4px; }
+-  .watch-btn { font-size: 12.5px; }
++  .bot-price { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+   .signin a { color: var(--hero); }
+   .hud-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+   .wallet { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px 5px 8px; border-radius: 999px; background: var(--surface); color: var(--gold-ink); font-weight: 800; font-size: 13px; text-decoration: none; box-shadow: var(--shadow-card); font-variant-numeric: tabular-nums; }
+--- a/src/lib/poker/components/VoiceBar.svelte
++++ b/src/lib/poker/components/VoiceBar.svelte
+@@ -1,7 +1,7 @@
+ <script>
+   import { voice } from "$lib/poker/voice.svelte.js";
+-  import Icon from "$lib/components/Icon.svelte";
+-  import { fly, fade, scale } from "svelte/transition";
++  import TableGlyphButton from "./TableGlyphButton.svelte";
++  import { fade, scale } from "svelte/transition";
+   import { flip } from "svelte/animate";
+   import { d, DUR } from "$lib/motion.js";
+   import { useTranslation } from "$lib/i18n/context.js";
+@@ -12,13 +12,9 @@
+ </script>
+ 
+ <div class="voice-bar">
+-  <button class="btn btn-sm btn-secondary" class:btn-danger={voice.active} onclick={toggle}>
+-    {#if voice.active}{tr("voice.leave")}{:else}<Icon name="mic" size={15} /> {tr("voice.join")}{/if}
+-  </button>
++  <TableGlyphButton glyph={voice.active ? "voice-leave" : "voice-join"} label={tr(voice.active ? "voice.leave" : "voice.join")} danger={voice.active} onclick={toggle} />
+   {#if voice.active}
+-    <button class="btn btn-sm btn-secondary" transition:fly={{ x: d(-8), duration: d(DUR.base) }} onclick={() => voice.toggleMute()}>
+-      <Icon name={voice.muted ? "mic-off" : "mic"} size={15} /> {tr(voice.muted ? "voice.unmute" : "voice.mute")}
+-    </button>
++    <TableGlyphButton glyph={voice.muted ? "mic-off" : "mic-on"} label={tr(voice.muted ? "voice.unmute" : "voice.mute")} active={voice.muted} onclick={() => voice.toggleMute()} />
+     {#each Object.entries(voice.peers) as [id, p] (id)}
+       <span class="peer" class:on={p.state === "connected"} title={p.state}
+         in:scale={{ start: 0.8, duration: d(DUR.base) }} out:fade={{ duration: d(DUR.fast) }} animate:flip={{ duration: d(DUR.base) }}>
+--- a/src/lib/poker/components/TableChat.svelte
++++ b/src/lib/poker/components/TableChat.svelte
+@@ -6,6 +6,7 @@
+   // history).
+ 
+   import { onMount } from "svelte";
++  import TableGlyphButton from "./TableGlyphButton.svelte";
+   import { fly } from "svelte/transition";
+   import { d, DUR } from "$lib/motion.js";
+   import { useLocale, useTranslation } from "$lib/i18n/context.js";
+@@ -91,7 +92,7 @@
+       bind:value={draft}
+       onkeydown={onKey}
+     />
+-    <button class="btn" onclick={send} disabled={!draft.trim()}>{tr("tableChat.send")}</button>
++    <TableGlyphButton glyph="send" label={tr("tableChat.send")} onclick={send} disabled={!draft.trim()} />
+   </div>
+ </div>
+ 
+@@ -141,5 +142,4 @@
+     flex: 1 1 auto;
+     min-width: 0;
+   }
+-  .compose .btn { flex: 0 0 auto; }
+ </style>
+--- /dev/null
++++ b/src/lib/poker/components/TableGlyph.svelte
+@@ -0,0 +1,25 @@
++<script>
++  import { getContext } from "svelte";
++  import { TABLE_GLYPHS } from "$lib/table-glyphs.js";
++  let { name, size = 22 } = $props();
++  const getStyle = getContext("table-glyph-style") || (() => "filled");
++  const markup = $derived(TABLE_GLYPHS[getStyle()]?.[name] || "");
++</script>
++
++<svg width={size} height={size} viewBox="0 0 96 96" aria-hidden="true" focusable="false">{@html markup}</svg>
++
++<style>
++  svg { display: block; flex: none; }
++  :global(:root[data-theme="light"]) svg {
++    --table-glyph-green: #286C57;
++    --table-glyph-coral: #A34B47;
++    --table-glyph-gold: #7E5B20;
++    --table-glyph-amber: #7B5A26;
++    --tg-cream: #746244; --tg-cream-shade: #4F422D;
++    --tg-blue: #476783; --tg-blue-shade: #2E4D68; --tg-blue-deep: #1D374F;
++    --tg-mint: #3A6B55; --tg-mint-shade: #244E3B;
++    --tg-gold: #87692D; --tg-gold-shade: #5C461E;
++    --tg-coral: #955C54; --tg-coral-shade: #6B3E39;
++    --tg-ink: #1E3348; --tg-mark: #E8EFF4; --tg-eye: #E8EFF4; --tg-paper: #D7E4EC;
++  }
++</style>
+--- /dev/null
++++ b/src/lib/poker/components/TableGlyphButton.svelte
+@@ -0,0 +1,24 @@
++<script>
++  import TableGlyph from "./TableGlyph.svelte";
++  let { glyph, label, tooltip = null, onclick, disabled = false, active = false, danger = false, busy = false } = $props();
++</script>
++
++<span class="glyph-control" data-tip={tooltip || label}>
++  <button type="button" class="btn btn-secondary table-glyph-button" class:is-active={active || danger}
++    {onclick} {disabled} aria-label={label} aria-busy={busy || undefined}>
++    <TableGlyph name={glyph} />
++    <span class="glyph-label">{label}</span>
++  </button>
++</span>
++
++<style>
++  .glyph-control { display: inline-flex; flex: none; }
++  .table-glyph-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 36px; height: 34px; padding: 6px; }
++  .table-glyph-button:hover { background: var(--control-bg); color: var(--text); filter: brightness(1.08); }
++  .table-glyph-button.is-active { background: var(--surface); color: var(--text); }
++  .glyph-label { display: none; }
++  @media (hover: none), (pointer: coarse) {
++    .table-glyph-button { width: auto; min-width: 44px; min-height: 44px; height: auto; padding: 8px 10px; }
++    .glyph-label { display: inline; }
++  }
++</style>
+--- /dev/null
++++ b/src/lib/poker/components/TableGlyphPreview.svelte
+@@ -0,0 +1,45 @@
++<script>
++  import { setContext } from "svelte";
++  import { useTranslation } from "$lib/i18n/context.js";
++  import TableGlyphButton from "./TableGlyphButton.svelte";
++  import TableChat from "./TableChat.svelte";
++  import Chip from "./Chip.svelte";
++  let { style = "filled" } = $props();
++  const tr = useTranslation();
++  setContext("table-glyph-style", () => style);
++  let sittingOut = $state(false), voiceJoined = $state(false), muted = $state(false), rebuyOpen = $state(false);
++  let messages = $state([]);
++  let notice = $state("");
++  function show(text) { notice = text; }
++</script>
++
++<section class="control-preview" aria-label={style === "filled" ? "Filled glyph controls" : "Object glyph controls"}>
++  <TableChat {messages} onSend={(text) => { messages = [...messages, { from: "Alex", text, ts: Date.now() }]; }} />
++  <div class="controls">
++    <div class="control-row">
++      <TableGlyphButton glyph="replay" label={tr("table.watchLast")} onclick={() => show(tr("table.watchLast"))} />
++      <TableGlyphButton glyph="stand" label={tr("table.stand")} onclick={() => show(tr("table.stand"))} />
++      <TableGlyphButton glyph={sittingOut ? "sit-back" : "sit-out"} label={tr(sittingOut ? "table.sitBack" : "table.sitOut")} active={sittingOut} onclick={() => { sittingOut = !sittingOut; }} />
++      <TableGlyphButton glyph="rebuy" label={tr("table.rebuy")} onclick={() => { rebuyOpen = !rebuyOpen; }} />
++    </div>
++    <div class="control-row">
++      <TableGlyphButton glyph="bot-add" label={tr("table.addBot")} tooltip={`${tr("table.addBot")} · ${tr("table.botStake", {amount: "100"})}. ${tr("table.botStakeHelp")}`} onclick={() => show(tr("table.addBot"))} />
++      <span class="price" data-tip={tr("table.botStakeHelp")} aria-label={tr("table.botStake", { amount: "100" })}><Chip value={100} size={14} />100</span>
++      <TableGlyphButton glyph={voiceJoined ? "voice-leave" : "voice-join"} label={tr(voiceJoined ? "voice.leave" : "voice.join")} danger={voiceJoined} onclick={() => { voiceJoined = !voiceJoined; }} />
++      {#if voiceJoined}
++        <TableGlyphButton glyph={muted ? "mic-off" : "mic-on"} label={tr(muted ? "voice.unmute" : "voice.mute")} active={muted} onclick={() => { muted = !muted; }} />
++      {/if}
++    </div>
++    {#if rebuyOpen}<div class="preview-feedback" role="status">{tr("table.rebuy")}</div>{/if}
++    {#if notice}<div class="preview-feedback" role="status">{notice}</div>{/if}
++  </div>
++</section>
++
++<style>
++  .control-preview { display: grid; grid-template-columns: minmax(210px, 1.4fr) minmax(200px, 1fr); gap: 12px; align-items: center; }
++  .controls { display: grid; gap: 8px; }
++  .control-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
++  .price { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
++  .preview-feedback { color: var(--muted); font-size: 13px; }
++  @media (max-width: 680px) { .control-preview { grid-template-columns: 1fr; } }
++</style>
+--- /dev/null
++++ b/src/lib/table-glyphs.js
+@@ -0,0 +1,2 @@
++// Generated by design/table-glyphs/build.mjs. Owner-review candidates, December 2026.
++export const TABLE_GLYPHS = {"filled":{"stand":"<rect x=\"12\" y=\"24\" width=\"29\" height=\"34\" rx=\"10\" fill=\"currentColor\"/><rect x=\"12\" y=\"54\" width=\"47\" height=\"14\" rx=\"7\" fill=\"currentColor\"/><rect x=\"16\" y=\"64\" width=\"12\" height=\"24\" rx=\"5\" fill=\"currentColor\"/><rect x=\"43\" y=\"64\" width=\"12\" height=\"24\" rx=\"5\" fill=\"currentColor\"/><path d=\"M48 35L66 17H56A6 6 0 0 1 56 5H81Q87 5 87 11V36A6 6 0 0 1 75 36V26L57 44A6.4 6.4 0 0 1 48 35Z\" fill=\"currentColor\" />","sit-out":"<rect x=\"12\" y=\"24\" width=\"29\" height=\"34\" rx=\"10\" fill=\"currentColor\"/><rect x=\"12\" y=\"54\" width=\"47\" height=\"14\" rx=\"7\" fill=\"currentColor\"/><rect x=\"16\" y=\"64\" width=\"12\" height=\"24\" rx=\"5\" fill=\"currentColor\"/><rect x=\"43\" y=\"64\" width=\"12\" height=\"24\" rx=\"5\" fill=\"currentColor\"/><rect x=\"62\" y=\"15\" width=\"12\" height=\"31\" rx=\"5\" fill=\"var(--table-glyph-amber, #D3AE6F)\"/><rect x=\"80\" y=\"15\" width=\"12\" height=\"31\" rx=\"5\" fill=\"var(--table-glyph-amber, #D3AE6F)\"/>","sit-back":"<rect x=\"12\" y=\"24\" width=\"29\" height=\"34\" rx=\"10\" fill=\"currentColor\"/><rect x=\"12\" y=\"54\" width=\"47\" height=\"14\" rx=\"7\" fill=\"currentColor\"/><rect x=\"16\" y=\"64\" width=\"12\" height=\"24\" rx=\"5\" fill=\"currentColor\"/><rect x=\"43\" y=\"64\" width=\"12\" height=\"24\" rx=\"5\" fill=\"currentColor\"/><path d=\"M64 13Q60 11 60 17V45Q60 51 65 48L88 34Q93 31 88 28Z\" fill=\"var(--table-glyph-green, #69B99E)\" />","rebuy":"<path d=\"M9 55C9 46 23 42 38 42S67 46 67 55V69C67 78 53 83 38 83S9 78 9 69Z\" fill=\"currentColor\" opacity=\".58\"/><ellipse cx=\"38\" cy=\"55\" rx=\"29\" ry=\"12\" fill=\"currentColor\"/><path d=\"M9 34C9 25 23 21 38 21S67 25 67 34V48C67 57 53 62 38 62S9 57 9 48Z\" fill=\"currentColor\" opacity=\".72\"/><ellipse cx=\"38\" cy=\"34\" rx=\"29\" ry=\"12\" fill=\"currentColor\"/><rect x=\"69\" y=\"4\" width=\"12\" height=\"36\" rx=\"5\" fill=\"var(--table-glyph-gold, #D8AE62)\"/><rect x=\"57\" y=\"16\" width=\"36\" height=\"12\" rx=\"5\" fill=\"var(--table-glyph-gold, #D8AE62)\"/>","bot-add":"<rect x=\"33\" y=\"12\" width=\"12\" height=\"19\" rx=\"5\" fill=\"currentColor\"/><circle cx=\"39\" cy=\"12\" r=\"8\" fill=\"currentColor\"/><rect x=\"3\" y=\"44\" width=\"14\" height=\"23\" rx=\"7\" fill=\"currentColor\"/><path d=\"M25 28H54Q70 28 70 44V67Q70 83 54 83H25Q9 83 9 67V44Q9 28 25 28ZM23 43V57H35V43ZM45 43V57H57V43Z\" fill=\"currentColor\" fill-rule=\"evenodd\"/><rect x=\"70\" y=\"56\" width=\"12\" height=\"36\" rx=\"5\" fill=\"var(--table-glyph-green, #69B99E)\"/><rect x=\"58\" y=\"68\" width=\"36\" height=\"12\" rx=\"5\" fill=\"var(--table-glyph-green, #69B99E)\"/>","replay":"<path d=\"M78 27A36 36 0 1 0 84 62A7 7 0 0 0 70 58A22 22 0 1 1 66 35L59 42Q56 45 61 45H87Q92 45 92 40V14Q92 9 88 13Z\" fill=\"currentColor\" /><path d=\"M42 36Q38 34 38 39V63Q38 68 43 65L62 53Q67 50 62 47Z\" fill=\"currentColor\" />","voice-join":"<path d=\"M16 47V43C16 24 29 10 48 10S80 24 80 43V47H67V43C67 31 60 23 48 23S29 31 29 43V47Z\" fill=\"currentColor\" /><rect x=\"13\" y=\"40\" width=\"19\" height=\"29\" rx=\"9\" fill=\"currentColor\"/><rect x=\"64\" y=\"40\" width=\"19\" height=\"29\" rx=\"9\" fill=\"currentColor\"/><rect x=\"42\" y=\"59\" width=\"12\" height=\"36\" rx=\"5\" fill=\"var(--table-glyph-green, #69B99E)\"/><rect x=\"30\" y=\"71\" width=\"36\" height=\"12\" rx=\"5\" fill=\"var(--table-glyph-green, #69B99E)\"/>","voice-leave":"<path d=\"M16 47V43C16 24 29 10 48 10S80 24 80 43V47H67V43C67 31 60 23 48 23S29 31 29 43V47Z\" fill=\"currentColor\" /><rect x=\"13\" y=\"40\" width=\"19\" height=\"29\" rx=\"9\" fill=\"currentColor\"/><rect x=\"64\" y=\"40\" width=\"19\" height=\"29\" rx=\"9\" fill=\"currentColor\"/><rect x=\"30\" y=\"71\" width=\"36\" height=\"12\" rx=\"5\" fill=\"var(--table-glyph-coral, #DC827B)\"/>","mic-on":"<rect x=\"34\" y=\"7\" width=\"28\" height=\"45\" rx=\"14\" fill=\"currentColor\"/><path d=\"M18 43A6 6 0 0 1 30 43V48A18 18 0 0 0 66 48V43A6 6 0 0 1 78 43V48A30 30 0 0 1 18 48Z\" fill=\"currentColor\" /><rect x=\"42\" y=\"71\" width=\"12\" height=\"15\" rx=\"3\" fill=\"currentColor\"/><rect x=\"27\" y=\"81\" width=\"42\" height=\"12\" rx=\"6\" fill=\"currentColor\"/>","mic-off":"<rect x=\"34\" y=\"7\" width=\"28\" height=\"45\" rx=\"14\" fill=\"currentColor\"/><path d=\"M18 43A6 6 0 0 1 30 43V48A18 18 0 0 0 66 48V43A6 6 0 0 1 78 43V48A30 30 0 0 1 18 48Z\" fill=\"currentColor\" /><rect x=\"42\" y=\"71\" width=\"12\" height=\"15\" rx=\"3\" fill=\"currentColor\"/><rect x=\"27\" y=\"81\" width=\"42\" height=\"12\" rx=\"6\" fill=\"currentColor\"/><path d=\"M13 12A6.5 6.5 0 0 1 22 12L84 79A6.5 6.5 0 0 1 74 88L12 21A6.5 6.5 0 0 1 13 12Z\" fill=\"var(--table-glyph-coral, #DC827B)\" />","send":"<path d=\"M13 11L87 42Q97 47 87 52L13 85Q5 89 7 80L15 57Q16 53 21 53H53A6 6 0 0 0 53 41H21Q16 41 15 37L7 16Q5 7 13 11Z\" fill=\"currentColor\" />"},"objects":{"stand":"<rect x=\"12\" y=\"55\" width=\"12\" height=\"30\" rx=\"5\" fill=\"var(--tg-cream-shade,#C4B99A)\"/><rect x=\"45\" y=\"55\" width=\"12\" height=\"30\" rx=\"5\" fill=\"var(--tg-cream-shade,#C4B99A)\"/><rect x=\"12\" y=\"13\" width=\"45\" height=\"46\" rx=\"12\" fill=\"var(--tg-cream-shade,#C4B99A)\"/><path d=\"M24 13 H45 Q53 13 56 22 L24 54 H12 V25 Q12 13 24 13Z\" fill=\"var(--tg-cream,#F1E7CC)\"/><rect x=\"7\" y=\"48\" width=\"55\" height=\"19\" rx=\"7\" fill=\"var(--tg-cream-shade,#C4B99A)\"/><path d=\"M14 48 H54 Q61 48 62 55 H7 Q7 48 14 48Z\" fill=\"var(--tg-cream,#F1E7CC)\"/><path d=\"M57 27 H68 V17 Q68 12 72 15 L89 32 Q93 36 89 40 L72 57 Q68 61 68 55 V45 H57 Q51 45 51 39 V33 Q51 27 57 27Z\" fill=\"var(--tg-coral-shade,#B8746B)\"/><path d=\"M57 27 H68 V17 Q68 12 72 15 L89 32 Q91 34 91 36 H51 V33 Q51 27 57 27Z\" fill=\"var(--tg-coral,#DFA397)\"/>","sit-out":"<rect x=\"12\" y=\"55\" width=\"12\" height=\"30\" rx=\"5\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><rect x=\"45\" y=\"55\" width=\"12\" height=\"30\" rx=\"5\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><rect x=\"12\" y=\"13\" width=\"45\" height=\"46\" rx=\"12\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><path d=\"M24 13 H45 Q53 13 56 22 L24 54 H12 V25 Q12 13 24 13Z\" fill=\"var(--tg-blue,#A3BDD1)\"/><rect x=\"7\" y=\"48\" width=\"55\" height=\"19\" rx=\"7\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><path d=\"M14 48 H54 Q61 48 62 55 H7 Q7 48 14 48Z\" fill=\"var(--tg-blue,#A3BDD1)\"/><rect x=\"53\" y=\"48\" width=\"38\" height=\"39\" rx=\"12\" fill=\"var(--tg-gold-shade,#B99A60)\"/><path d=\"M65 48 H79 Q89 48 91 60 L64 87 H65 Q53 87 53 75 V60 Q53 48 65 48Z\" fill=\"var(--tg-gold,#DFC58E)\"/><rect x=\"60\" y=\"56\" width=\"10\" height=\"23\" rx=\"3\" fill=\"var(--tg-mark,#2B3F4F)\"/><rect x=\"75\" y=\"56\" width=\"10\" height=\"23\" rx=\"3\" fill=\"var(--tg-mark,#2B3F4F)\"/>","sit-back":"<rect x=\"12\" y=\"55\" width=\"12\" height=\"30\" rx=\"5\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><rect x=\"45\" y=\"55\" width=\"12\" height=\"30\" rx=\"5\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><rect x=\"12\" y=\"13\" width=\"45\" height=\"46\" rx=\"12\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><path d=\"M24 13 H45 Q53 13 56 22 L24 54 H12 V25 Q12 13 24 13Z\" fill=\"var(--tg-blue,#A3BDD1)\"/><rect x=\"7\" y=\"48\" width=\"55\" height=\"19\" rx=\"7\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><path d=\"M14 48 H54 Q61 48 62 55 H7 Q7 48 14 48Z\" fill=\"var(--tg-blue,#A3BDD1)\"/><rect x=\"53\" y=\"48\" width=\"38\" height=\"39\" rx=\"12\" fill=\"var(--tg-mint-shade,#729A85)\"/><path d=\"M65 48 H79 Q89 48 91 60 L64 87 H65 Q53 87 53 75 V60 Q53 48 65 48Z\" fill=\"var(--tg-mint,#A9C9B6)\"/><path d=\"M66 56 Q62 54 62 59 V77 Q62 82 66 80 L82 71 Q87 68 82 65Z\" fill=\"var(--tg-mark,#2B3F4F)\"/>","rebuy":"<path d=\"M8 65 H62 V77 C62 88 8 88 8 77Z\" fill=\"var(--tg-gold-shade,#B99A60)\"/><rect x=\"15\" y=\"68\" width=\"10\" height=\"14\" rx=\"3\" fill=\"var(--tg-cream-shade,#C4B99A)\"/><rect x=\"45\" y=\"68\" width=\"10\" height=\"14\" rx=\"3\" fill=\"var(--tg-cream-shade,#C4B99A)\"/><ellipse cx=\"35\" cy=\"65\" rx=\"27\" ry=\"11\" fill=\"var(--tg-gold,#DFC58E)\"/><ellipse cx=\"35\" cy=\"65\" rx=\"13\" ry=\"5\" fill=\"var(--tg-gold-shade,#B99A60)\"/><path d=\"M8 49 H62 V61 C62 72 8 72 8 61Z\" fill=\"var(--tg-gold-shade,#B99A60)\"/><rect x=\"15\" y=\"52\" width=\"10\" height=\"14\" rx=\"3\" fill=\"var(--tg-cream-shade,#C4B99A)\"/><rect x=\"45\" y=\"52\" width=\"10\" height=\"14\" rx=\"3\" fill=\"var(--tg-cream-shade,#C4B99A)\"/><ellipse cx=\"35\" cy=\"49\" rx=\"27\" ry=\"11\" fill=\"var(--tg-gold,#DFC58E)\"/><ellipse cx=\"35\" cy=\"49\" rx=\"13\" ry=\"5\" fill=\"var(--tg-gold-shade,#B99A60)\"/><path d=\"M8 33 H62 V45 C62 56 8 56 8 45Z\" fill=\"var(--tg-gold-shade,#B99A60)\"/><rect x=\"15\" y=\"36\" width=\"10\" height=\"14\" rx=\"3\" fill=\"var(--tg-cream-shade,#C4B99A)\"/><rect x=\"45\" y=\"36\" width=\"10\" height=\"14\" rx=\"3\" fill=\"var(--tg-cream-shade,#C4B99A)\"/><ellipse cx=\"35\" cy=\"33\" rx=\"27\" ry=\"11\" fill=\"var(--tg-gold,#DFC58E)\"/><ellipse cx=\"35\" cy=\"33\" rx=\"13\" ry=\"5\" fill=\"var(--tg-gold-shade,#B99A60)\"/><rect x=\"55\" y=\"51\" width=\"38\" height=\"39\" rx=\"12\" fill=\"var(--tg-mint-shade,#729A85)\"/><path d=\"M67 51 H81 Q91 51 93 63 L66 90 H67 Q55 90 55 78 V63 Q55 51 67 51Z\" fill=\"var(--tg-mint,#A9C9B6)\"/><rect x=\"68\" y=\"54\" width=\"12\" height=\"32\" rx=\"4\" fill=\"var(--tg-mark,#2B3F4F)\"/><rect x=\"58\" y=\"64\" width=\"32\" height=\"12\" rx=\"4\" fill=\"var(--tg-mark,#2B3F4F)\"/>","bot-add":"<rect x=\"38\" y=\"12\" width=\"12\" height=\"16\" rx=\"4\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><circle cx=\"44\" cy=\"13\" r=\"8\" fill=\"var(--tg-gold,#DFC58E)\"/><rect x=\"6\" y=\"39\" width=\"14\" height=\"28\" rx=\"6\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><rect x=\"68\" y=\"39\" width=\"14\" height=\"28\" rx=\"6\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><rect x=\"15\" y=\"26\" width=\"58\" height=\"53\" rx=\"16\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><path d=\"M31 26 H57 Q67 26 71 34 L26 79 Q15 75 15 63 V42 Q15 26 31 26Z\" fill=\"var(--tg-blue,#A3BDD1)\"/><rect x=\"24\" y=\"38\" width=\"40\" height=\"26\" rx=\"10\" fill=\"var(--tg-ink,#35485B)\"/><circle cx=\"35\" cy=\"50\" r=\"6\" fill=\"var(--tg-eye,#F1E7CC)\"/><circle cx=\"53\" cy=\"50\" r=\"6\" fill=\"var(--tg-eye,#F1E7CC)\"/><rect x=\"56\" y=\"56\" width=\"38\" height=\"38\" rx=\"12\" fill=\"var(--tg-mint-shade,#729A85)\"/><path d=\"M68 56 H82 Q92 56 94 68 L68 94 Q56 94 56 82 V68 Q56 56 68 56Z\" fill=\"var(--tg-mint,#A9C9B6)\"/><rect x=\"69\" y=\"59\" width=\"12\" height=\"32\" rx=\"4\" fill=\"var(--tg-mark,#2B3F4F)\"/><rect x=\"59\" y=\"69\" width=\"32\" height=\"12\" rx=\"4\" fill=\"var(--tg-mark,#2B3F4F)\"/>","replay":"<rect x=\"14\" y=\"31\" width=\"76\" height=\"53\" rx=\"13\" fill=\"var(--tg-blue-deep,#4B6C87)\"/><rect x=\"14\" y=\"28\" width=\"76\" height=\"46\" rx=\"13\" fill=\"var(--tg-blue,#A3BDD1)\"/><path d=\"M45 39 Q41 37 41 42 V61 Q41 67 46 64 L64 54 Q68 51 64 48Z\" fill=\"var(--tg-mark,#2B3F4F)\"/><path d=\"M46 7 C29 7 17 15 12 28 H7 Q3 28 6 33 L19 48 Q22 51 25 47 L36 30 Q39 26 34 26 H27 C31 20 38 18 46 18 H56 Q62 18 62 12 Q62 7 56 7Z\" fill=\"var(--tg-gold-shade,#B99A60)\"/><path d=\"M46 7 C29 7 17 15 12 28 H7 Q3 28 6 33 L14 42 L27 26 C31 20 38 18 46 18 H56 Q62 18 62 12 Q62 7 56 7Z\" fill=\"var(--tg-gold,#DFC58E)\"/>","voice-join":"<path d=\"M12 51 V43 C12 22 27 7 48 7 C69 7 84 22 84 43 V53 H70 V43 C70 29 61 21 48 21 C35 21 26 29 26 43 V51Z\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><path d=\"M12 43 C12 22 27 7 48 7 C58 7 67 11 73 17 L63 27 C59 23 54 21 48 21 C35 21 26 29 26 43Z\" fill=\"var(--tg-blue,#A3BDD1)\"/><rect x=\"8\" y=\"42\" width=\"23\" height=\"35\" rx=\"9\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><rect x=\"8\" y=\"42\" width=\"14\" height=\"28\" rx=\"7\" fill=\"var(--tg-cream,#F1E7CC)\"/><rect x=\"65\" y=\"42\" width=\"23\" height=\"35\" rx=\"9\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><rect x=\"65\" y=\"42\" width=\"13\" height=\"28\" rx=\"6\" fill=\"var(--tg-cream,#F1E7CC)\"/><rect x=\"51\" y=\"52\" width=\"40\" height=\"40\" rx=\"13\" fill=\"var(--tg-mint-shade,#729A85)\"/><path d=\"M64 52 H78 Q90 52 91 64 L64 92 Q51 92 51 79 V65 Q51 52 64 52Z\" fill=\"var(--tg-mint,#A9C9B6)\"/><rect x=\"65\" y=\"56\" width=\"12\" height=\"32\" rx=\"4\" fill=\"var(--tg-mark,#2B3F4F)\"/><rect x=\"55\" y=\"66\" width=\"32\" height=\"12\" rx=\"4\" fill=\"var(--tg-mark,#2B3F4F)\"/>","voice-leave":"<path d=\"M12 51 V43 C12 22 27 7 48 7 C69 7 84 22 84 43 V53 H70 V43 C70 29 61 21 48 21 C35 21 26 29 26 43 V51Z\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><path d=\"M12 43 C12 22 27 7 48 7 C58 7 67 11 73 17 L63 27 C59 23 54 21 48 21 C35 21 26 29 26 43Z\" fill=\"var(--tg-blue,#A3BDD1)\"/><rect x=\"8\" y=\"42\" width=\"23\" height=\"35\" rx=\"9\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><rect x=\"8\" y=\"42\" width=\"14\" height=\"28\" rx=\"7\" fill=\"var(--tg-cream,#F1E7CC)\"/><rect x=\"65\" y=\"42\" width=\"23\" height=\"35\" rx=\"9\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><rect x=\"65\" y=\"42\" width=\"13\" height=\"28\" rx=\"6\" fill=\"var(--tg-cream,#F1E7CC)\"/><rect x=\"51\" y=\"52\" width=\"40\" height=\"40\" rx=\"13\" fill=\"var(--tg-coral-shade,#B8746B)\"/><path d=\"M64 52 H78 Q90 52 91 64 L64 92 Q51 92 51 79 V65 Q51 52 64 52Z\" fill=\"var(--tg-coral,#DFA397)\"/><g transform=\"translate(55 56) rotate(45 16 16)\"><rect x=\"10\" y=\"0\" width=\"12\" height=\"32\" rx=\"4\" fill=\"var(--tg-mark,#2B3F4F)\"/><rect x=\"0\" y=\"10\" width=\"32\" height=\"12\" rx=\"4\" fill=\"var(--tg-mark,#2B3F4F)\"/></g>","mic-on":"<rect x=\"41\" y=\"67\" width=\"14\" height=\"15\" rx=\"4\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><rect x=\"26\" y=\"78\" width=\"44\" height=\"12\" rx=\"6\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><path d=\"M16 41 Q16 35 22 35 Q28 35 28 41 V47 C28 61 35 68 48 68 C61 68 68 61 68 47 V41 Q68 35 74 35 Q80 35 80 41 V48 C80 68 68 80 48 80 C28 80 16 68 16 48Z\" fill=\"var(--tg-blue,#A3BDD1)\"/><rect x=\"32\" y=\"7\" width=\"32\" height=\"53\" rx=\"16\" fill=\"var(--tg-mint-shade,#729A85)\"/><path d=\"M48 7 Q58 7 62 15 L32 45 V23 Q32 7 48 7Z\" fill=\"var(--tg-mint,#A9C9B6)\"/>","mic-off":"<rect x=\"41\" y=\"67\" width=\"14\" height=\"15\" rx=\"4\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><rect x=\"26\" y=\"78\" width=\"44\" height=\"12\" rx=\"6\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><path d=\"M16 41 Q16 35 22 35 Q28 35 28 41 V47 C28 61 35 68 48 68 C61 68 68 61 68 47 V41 Q68 35 74 35 Q80 35 80 41 V48 C80 68 68 80 48 80 C28 80 16 68 16 48Z\" fill=\"var(--tg-blue,#A3BDD1)\"/><rect x=\"32\" y=\"7\" width=\"32\" height=\"53\" rx=\"16\" fill=\"var(--tg-mint-shade,#729A85)\"/><path d=\"M48 7 Q58 7 62 15 L32 45 V23 Q32 7 48 7Z\" fill=\"var(--tg-mint,#A9C9B6)\"/><path d=\"M14 9 Q19 5 23 10 L86 78 Q91 83 86 88 L82 91 Q77 95 73 90 L10 22 Q5 17 10 12Z\" fill=\"var(--tg-coral-shade,#B8746B)\"/><path d=\"M14 9 Q19 5 23 10 L85 77 L72 89 L10 22 Q5 17 10 12Z\" fill=\"var(--tg-coral,#DFA397)\"/>","send":"<path d=\"M13 34 L80 9 Q91 5 87 17 L65 83 Q62 92 56 84 L40 63 L16 49 Q5 42 13 34Z\" fill=\"var(--tg-blue-shade,#6F91AE)\"/><path d=\"M13 34 L80 9 Q89 6 88 13 L40 63 L16 49 Q5 42 13 34Z\" fill=\"var(--tg-blue,#A3BDD1)\"/><path d=\"M40 63 L78 23 L51 68 L56 84Z\" fill=\"var(--tg-paper,#F1E7CC)\"/><path d=\"M40 63 L51 68 L35 80 Q31 83 33 76Z\" fill=\"var(--tg-blue-deep,#4B6C87)\"/>"}};
+--- /dev/null
++++ b/src/routes/design/table-glyphs/+page.svelte
+@@ -0,0 +1,42 @@
++<script>
++  import { provideLocale } from "$lib/i18n/context.js";
++  import { onMount } from "svelte";
++  import TableGlyphPreview from "$lib/poker/components/TableGlyphPreview.svelte";
++  let locale = $state("en");
++  provideLocale(() => locale);
++  let light = $state(false);
++  onMount(() => {
++    const original = document.documentElement.dataset.theme;
++    return () => { document.documentElement.dataset.theme = original || "dark"; };
++  });
++  function toggleTheme() { light = !light; document.documentElement.dataset.theme = light ? "light" : "dark"; }
++</script>
++
++<svelte:head><title>Table glyphs — Bluff Valley</title></svelte:head>
++
++<main class="glyph-review">
++  <div class="review-head">
++    <h1>Table controls</h1>
++    <div class="review-options">
++      <button class="btn btn-secondary btn-sm" onclick={toggleTheme}>{light ? "Dark" : "Light"}</button>
++      <button class="btn btn-secondary btn-sm" onclick={() => { locale = locale === "en" ? "zh-CN" : "en"; }}>{locale === "en" ? "中文" : "English"}</button>
++    </div>
++  </div>
++  <section class="candidate" aria-label="Candidate A">
++    <h2>A · Filled</h2>
++    <TableGlyphPreview style="filled" />
++  </section>
++  <section class="candidate" aria-label="Candidate B">
++    <h2>B · Objects</h2>
++    <TableGlyphPreview style="objects" />
++  </section>
++</main>
++
++<style>
++  .glyph-review { max-width: 980px; margin: 20px auto; padding: 0 18px; display: grid; gap: 28px; }
++  .review-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
++  .review-options { display: flex; align-items: center; gap: 8px; }
++  h1 { font-size: 26px; margin: 0; }
++  h2 { margin: 0 0 10px; font-size: 16px; font-family: var(--f-body); }
++  .candidate { min-width: 0; }
++</style>
+--- /dev/null
++++ b/design/table-glyphs/build.mjs
+@@ -0,0 +1,10 @@
++import { writeFileSync } from "node:fs";
++import { GLYPHS as filled } from "./filled/glyphs.mjs";
++import { GLYPHS as objects } from "./objects/glyphs.mjs";
++
++const keys = ["stand", "sit-out", "sit-back", "rebuy", "bot-add", "replay", "voice-join", "voice-leave", "mic-on", "mic-off", "send"];
++for (const [name, glyphs] of Object.entries({ filled, objects })) {
++  for (const key of keys) if (!glyphs[key]) throw new Error(`${name}: missing ${key}`);
++}
++writeFileSync(new URL("../../src/lib/table-glyphs.js", import.meta.url),
++  `// Generated by design/table-glyphs/build.mjs. Owner-review candidates, December 2026.\nexport const TABLE_GLYPHS = ${JSON.stringify({filled, objects})};\n`);
+--- /dev/null
++++ b/design/table-glyphs/filled/glyphs.mjs
+@@ -0,0 +1,63 @@
++// Original filled table-control candidate. SVG inner markup; viewBox="0 0 96 96".
++// Intended size: 22–24 px. Neutral shapes inherit currentColor; no ids, defs or strokes.
++// Defaults suit dark controls. TableGlyph/the theme supplies the light overrides in rationale.md.
++const green = 'var(--table-glyph-green, #69B99E)';
++const coral = 'var(--table-glyph-coral, #DC827B)';
++const gold = 'var(--table-glyph-gold, #D8AE62)';
++const amber = 'var(--table-glyph-amber, #D3AE6F)';
++const rect = (x, y, w, h, r, fill = 'currentColor') =>
++  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}"/>`;
++const path = (d, fill = 'currentColor', extra = '') =>
++  `<path d="${d}" fill="${fill}" ${extra}/>`;
++const plus = (cx, cy, color) =>
++  rect(cx - 6, cy - 18, 12, 36, 5, color) + rect(cx - 18, cy - 6, 36, 12, 5, color);
++
++// The same compact chair anchors all seat actions. Legs join the seat with no thin seams.
++const chair =
++  rect(12, 24, 29, 34, 10) + rect(12, 54, 47, 14, 7) +
++  rect(16, 64, 12, 24, 5) + rect(43, 64, 12, 24, 5);
++// Broad arch + substantial padded earcups; room below for membership marks.
++const headphones =
++  path('M16 47V43C16 24 29 10 48 10S80 24 80 43V47H67V43C67 31 60 23 48 23S29 31 29 43V47Z') +
++  rect(13, 40, 19, 29, 9) + rect(64, 40, 19, 29, 9);
++const microphone =
++  rect(34, 7, 28, 45, 14) +
++  path('M18 43A6 6 0 0 1 30 43V48A18 18 0 0 0 66 48V43A6 6 0 0 1 78 43V48A30 30 0 0 1 18 48Z') +
++  rect(42, 71, 12, 15, 3) + rect(27, 81, 42, 12, 6);
++
++export const GLYPHS = Object.freeze({
++  // Stand is an upward departure from a chair, never a handset/voice-exit symbol.
++  stand: chair + path('M48 35L66 17H56A6 6 0 0 1 56 5H81Q87 5 87 11V36A6 6 0 0 1 75 36V26L57 44A6.4 6.4 0 0 1 48 35Z'),
++
++  'sit-out': chair + rect(62, 15, 12, 31, 5, amber) + rect(80, 15, 12, 31, 5, amber),
++
++  'sit-back': chair + path('M64 13Q60 11 60 17V45Q60 51 65 48L88 34Q93 31 88 28Z', green),
++
++  // Two offset cylinder faces have broad side walls rather than hairline stack seams.
++  rebuy:
++    path('M9 55C9 46 23 42 38 42S67 46 67 55V69C67 78 53 83 38 83S9 78 9 69Z', 'currentColor', 'opacity=".58"') +
++    '<ellipse cx="38" cy="55" rx="29" ry="12" fill="currentColor"/>' +
++    path('M9 34C9 25 23 21 38 21S67 25 67 34V48C67 57 53 62 38 62S9 57 9 48Z', 'currentColor', 'opacity=".72"') +
++    '<ellipse cx="38" cy="34" rx="29" ry="12" fill="currentColor"/>' +
++    plus(75, 22, gold),
++
++  'bot-add':
++    rect(33, 12, 12, 19, 5) + '<circle cx="39" cy="12" r="8" fill="currentColor"/>' +
++    rect(3, 44, 14, 23, 7) +
++    path('M25 28H54Q70 28 70 44V67Q70 83 54 83H25Q9 83 9 67V44Q9 28 25 28ZM23 43V57H35V43ZM45 43V57H57V43Z', 'currentColor', 'fill-rule="evenodd"') +
++    plus(76, 74, green),
++
++  // Filled circular return arrow frames a separate play triangle.
++  replay:
++    path('M78 27A36 36 0 1 0 84 62A7 7 0 0 0 70 58A22 22 0 1 1 66 35L59 42Q56 45 61 45H87Q92 45 92 40V14Q92 9 88 13Z') +
++    path('M42 36Q38 34 38 39V63Q38 68 43 65L62 53Q67 50 62 47Z'),
++
++  'voice-join': headphones + plus(48, 77, green),
++  'voice-leave': headphones + rect(30, 71, 36, 12, 5, coral),
++
++  'mic-on': microphone,
++  'mic-off': microphone + path('M13 12A6.5 6.5 0 0 1 22 12L84 79A6.5 6.5 0 0 1 74 88L12 21A6.5 6.5 0 0 1 13 12Z', coral),
++
++  // A broad central notch separates the two wings without an outline or tiny crease.
++  send: path('M13 11L87 42Q97 47 87 52L13 85Q5 89 7 80L15 57Q16 53 21 53H53A6 6 0 0 0 53 41H21Q16 41 15 37L7 16Q5 7 13 11Z'),
++});
+--- /dev/null
++++ b/design/table-glyphs/filled/rationale.md
+@@ -0,0 +1,36 @@
++# Filled table glyphs
++
++Original candidate for 22–24 px controls, drawn on a 96-unit viewBox. Broad rounded masses use a 12–14-unit working thickness (about 3 px at display size). Neutral geometry inherits `currentColor`; restrained green, coral and amber/gold marks identify state or addition. The owner's new multicolor permission replaces the older two-tone palette restriction for this proposal.
++
++| Key | Original hover label / action | Reading |
++| --- | --- | --- |
++| `stand` | Stand | Chair plus an upward departure arrow. Distinct from the headphones used for voice membership. |
++| `sit-out` | Sit out | Same chair plus amber pause bars. |
++| `sit-back` | Sit back | Same chair plus green resume triangle. |
++| `rebuy` | Rebuy | Two substantial chip cylinders plus a gold addition mark. |
++| `bot-add` | Add Standard bot | Rounded robot head with two large eye cutouts and a green plus. |
++| `replay` | Watch last hand | Return loop surrounding a filled play triangle. |
++| `voice-join` | Join | Headphones plus green addition mark. |
++| `voice-leave` | Leave | Same headphones plus coral subtraction mark. |
++| `mic-on` | Mute | Live microphone; button describes the next action. |
++| `mic-off` | Unmute | Same microphone crossed by a substantial coral slash. |
++| `send` | Send | Filled paper-plane silhouette with a broad notch between its wings. |
++
++`GLYPHS` exports SVG inner markup, compatible with the existing 96-unit `Icon.svelte` wrapper. No IDs, definitions, external assets, strokes, text, or dependencies. Rebuy side-wall opacity gives simple depth without narrow stack seams; the remaining glyphs are flat pictograms rather than miniature shaded objects.
++
++Integration should keep each original localized label in the hover/focus tooltip and the button's accessible name. The `mic-on`/`mic-off` keys describe current microphone state; their labels describe the next action, matching the existing convention. Shape differences support every state without color dependence.
++
++## Round 2: rendered theme review
++
++Inspected the actual `comparison-light-v2.png` and `comparison-dark-v1.png` app screenshots. The neutral silhouettes, Replay loop/play separation, chair and robot read at the displayed size. Light-theme amber and green action marks were faint against the `#BFCBDA` control fill. Geometry remains unchanged; accent fills now use CSS variables with the previous colors as dark-control fallbacks.
++
++Recommended light-theme declarations on the glyph wrapper or inherited theme scope:
++
++```css
++--table-glyph-green: #286C57;
++--table-glyph-coral: #A34B47;
++--table-glyph-gold: #7E5B20;
++--table-glyph-amber: #7B5A26;
++```
++
++Their calculated contrast against `#BFCBDA` is respectively 3.79:1, 3.49:1, 3.75:1 and 3.83:1. Dark-theme defaults remain green `#69B99E`, coral `#DC827B`, gold `#D8AE62`, amber `#D3AE6F`. Scope the overrides to the theme rather than dimming whole glyphs; disabled-button treatment stays with the shared button component. Parent chat owns integration and the next rendered check.
+--- /dev/null
++++ b/design/table-glyphs/objects/glyphs.mjs
+@@ -0,0 +1,106 @@
++// Objects candidate. SVG inner markup, 96 × 96. No IDs, masks, strokes or fonts.
++// Muted miniature objects, lit from upper left in solid, stepped faces.
++const C = {
++  cream: 'var(--tg-cream,#F1E7CC)', creamShade: 'var(--tg-cream-shade,#C4B99A)',
++  blue: 'var(--tg-blue,#A3BDD1)', blueShade: 'var(--tg-blue-shade,#6F91AE)', blueDeep: 'var(--tg-blue-deep,#4B6C87)',
++  mint: 'var(--tg-mint,#A9C9B6)', mintShade: 'var(--tg-mint-shade,#729A85)',
++  gold: 'var(--tg-gold,#DFC58E)', goldShade: 'var(--tg-gold-shade,#B99A60)',
++  coral: 'var(--tg-coral,#DFA397)', coralShade: 'var(--tg-coral-shade,#B8746B)',
++  ink: 'var(--tg-ink,#35485B)',
++  mark: 'var(--tg-mark,#2B3F4F)', eye: 'var(--tg-eye,#F1E7CC)', paper: 'var(--tg-paper,#F1E7CC)',
++};
++const rect = (x, y, w, h, r, fill) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}"/>`;
++const path = (d, fill) => `<path d="${d}" fill="${fill}"/>`;
++const ellipse = (x, y, rx, ry, fill) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${fill}"/>`;
++const circle = (x, y, r, fill) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`;
++const plus = (x, y, fill = C.mark) => rect(x + 10, y, 12, 32, 4, fill) + rect(x, y + 10, 32, 12, 4, fill);
++const cross = (x, y, fill = C.mark) => `<g transform="translate(${x} ${y}) rotate(45 16 16)">${plus(0, 0, fill)}</g>`;
++const chair = (warm = false) => {
++  const lit = warm ? C.cream : C.blue, shade = warm ? C.creamShade : C.blueShade;
++  return rect(12, 55, 12, 30, 5, shade) + rect(45, 55, 12, 30, 5, shade)
++    + rect(12, 13, 45, 46, 12, shade)
++    + path('M24 13 H45 Q53 13 56 22 L24 54 H12 V25 Q12 13 24 13Z', lit)
++    + rect(7, 48, 55, 19, 7, shade)
++    + path('M14 48 H54 Q61 48 62 55 H7 Q7 48 14 48Z', lit);
++};
++const headphones = () =>
++  path('M12 51 V43 C12 22 27 7 48 7 C69 7 84 22 84 43 V53 H70 V43 C70 29 61 21 48 21 C35 21 26 29 26 43 V51Z', C.blueShade)
++  + path('M12 43 C12 22 27 7 48 7 C58 7 67 11 73 17 L63 27 C59 23 54 21 48 21 C35 21 26 29 26 43Z', C.blue)
++  + rect(8, 42, 23, 35, 9, C.blueShade)
++  + rect(8, 42, 14, 28, 7, C.cream)
++  + rect(65, 42, 23, 35, 9, C.blueShade)
++  + rect(65, 42, 13, 28, 6, C.cream);
++const mic = () =>
++  rect(41, 67, 14, 15, 4, C.blueShade)
++  + rect(26, 78, 44, 12, 6, C.blueShade)
++  + path('M16 41 Q16 35 22 35 Q28 35 28 41 V47 C28 61 35 68 48 68 C61 68 68 61 68 47 V41 Q68 35 74 35 Q80 35 80 41 V48 C80 68 68 80 48 80 C28 80 16 68 16 48Z', C.blue)
++  + rect(32, 7, 32, 53, 16, C.mintShade)
++  + path('M48 7 Q58 7 62 15 L32 45 V23 Q32 7 48 7Z', C.mint);
++const chip = (x, y) =>
++  path(`M${x - 27} ${y} H${x + 27} V${y + 12} C${x + 27} ${y + 23} ${x - 27} ${y + 23} ${x - 27} ${y + 12}Z`, C.goldShade)
++  + rect(x - 20, y + 3, 10, 14, 3, C.creamShade)
++  + rect(x + 10, y + 3, 10, 14, 3, C.creamShade)
++  + ellipse(x, y, 27, 11, C.gold)
++  + ellipse(x, y, 13, 5, C.goldShade);
++
++export const GLYPHS = {
++  stand: chair(true)
++    + path('M57 27 H68 V17 Q68 12 72 15 L89 32 Q93 36 89 40 L72 57 Q68 61 68 55 V45 H57 Q51 45 51 39 V33 Q51 27 57 27Z', C.coralShade)
++    + path('M57 27 H68 V17 Q68 12 72 15 L89 32 Q91 34 91 36 H51 V33 Q51 27 57 27Z', C.coral),
++
++  'sit-out': chair()
++    + rect(53, 48, 38, 39, 12, C.goldShade)
++    + path('M65 48 H79 Q89 48 91 60 L64 87 H65 Q53 87 53 75 V60 Q53 48 65 48Z', C.gold)
++    + rect(60, 56, 10, 23, 3, C.mark)
++    + rect(75, 56, 10, 23, 3, C.mark),
++
++  'sit-back': chair()
++    + rect(53, 48, 38, 39, 12, C.mintShade)
++    + path('M65 48 H79 Q89 48 91 60 L64 87 H65 Q53 87 53 75 V60 Q53 48 65 48Z', C.mint)
++    + path('M66 56 Q62 54 62 59 V77 Q62 82 66 80 L82 71 Q87 68 82 65Z', C.mark),
++
++  rebuy: chip(35, 65) + chip(35, 49) + chip(35, 33)
++    + rect(55, 51, 38, 39, 12, C.mintShade)
++    + path('M67 51 H81 Q91 51 93 63 L66 90 H67 Q55 90 55 78 V63 Q55 51 67 51Z', C.mint)
++    + plus(58, 54),
++
++  'bot-add': rect(38, 12, 12, 16, 4, C.blueShade)
++    + circle(44, 13, 8, C.gold)
++    + rect(6, 39, 14, 28, 6, C.blueShade)
++    + rect(68, 39, 14, 28, 6, C.blueShade)
++    + rect(15, 26, 58, 53, 16, C.blueShade)
++    + path('M31 26 H57 Q67 26 71 34 L26 79 Q15 75 15 63 V42 Q15 26 31 26Z', C.blue)
++    + rect(24, 38, 40, 26, 10, C.ink)
++    + circle(35, 50, 6, C.eye)
++    + circle(53, 50, 6, C.eye)
++    + rect(56, 56, 38, 38, 12, C.mintShade)
++    + path('M68 56 H82 Q92 56 94 68 L68 94 Q56 94 56 82 V68 Q56 56 68 56Z', C.mint)
++    + plus(59, 59),
++
++  replay: rect(14, 31, 76, 53, 13, C.blueDeep)
++    + rect(14, 28, 76, 46, 13, C.blue)
++    + path('M45 39 Q41 37 41 42 V61 Q41 67 46 64 L64 54 Q68 51 64 48Z', C.mark)
++    + path('M46 7 C29 7 17 15 12 28 H7 Q3 28 6 33 L19 48 Q22 51 25 47 L36 30 Q39 26 34 26 H27 C31 20 38 18 46 18 H56 Q62 18 62 12 Q62 7 56 7Z', C.goldShade)
++    + path('M46 7 C29 7 17 15 12 28 H7 Q3 28 6 33 L14 42 L27 26 C31 20 38 18 46 18 H56 Q62 18 62 12 Q62 7 56 7Z', C.gold),
++
++  'voice-join': headphones()
++    + rect(51, 52, 40, 40, 13, C.mintShade)
++    + path('M64 52 H78 Q90 52 91 64 L64 92 Q51 92 51 79 V65 Q51 52 64 52Z', C.mint)
++    + plus(55, 56),
++
++  'voice-leave': headphones()
++    + rect(51, 52, 40, 40, 13, C.coralShade)
++    + path('M64 52 H78 Q90 52 91 64 L64 92 Q51 92 51 79 V65 Q51 52 64 52Z', C.coral)
++    + cross(55, 56),
++
++  'mic-on': mic(),
++
++  'mic-off': mic()
++    + path('M14 9 Q19 5 23 10 L86 78 Q91 83 86 88 L82 91 Q77 95 73 90 L10 22 Q5 17 10 12Z', C.coralShade)
++    + path('M14 9 Q19 5 23 10 L85 77 L72 89 L10 22 Q5 17 10 12Z', C.coral),
++
++  send: path('M13 34 L80 9 Q91 5 87 17 L65 83 Q62 92 56 84 L40 63 L16 49 Q5 42 13 34Z', C.blueShade)
++    + path('M13 34 L80 9 Q89 6 88 13 L40 63 L16 49 Q5 42 13 34Z', C.blue)
++    + path('M40 63 L78 23 L51 68 L56 84Z', C.paper)
++    + path('M40 63 L51 68 L35 80 Q31 83 33 76Z', C.blueDeep),
++};
+--- /dev/null
++++ b/design/table-glyphs/objects/rationale.md
+@@ -0,0 +1,63 @@
++# Objects candidate
++
++Original miniature objects for shared table controls; 96×96 SVG inner markup, intended at 22–24px. Muted blue, seafoam, ochre, coral and ivory sit against Slate Navy. Materials use solid stepped upper-left lighting, with broad faces rather than outline strokes. The working thickness unit is 12 grid units (about 3px at 24px); smaller face/seat details are 10–12 units. No text, emoji, gradients, global IDs or dependencies.
++
++| Key | Picture and meaning |
++| --- | --- |
++| `stand` | Ivory chair and coral outward arrow: leave the seat/table. |
++| `sit-out` | Blue chair with ochre pause block: stay seated but pause play. |
++| `sit-back` | Same chair with seafoam play block: resume play. |
++| `rebuy` | Three dimensional chip cylinders and seafoam plus: add chips. |
++| `bot-add` | Blue robot with antenna, face and plus: add a bot. |
++| `replay` | Screen/play triangle and backward loop: watch the last hand. |
++| `voice-join` | Headphones and plus: enter voice. |
++| `voice-leave` | Same headphones and coral cross: disconnect voice. |
++| `mic-on` | Upright seafoam microphone: microphone enabled. |
++| `mic-off` | Same microphone with a wide coral slash: microphone disabled. |
++| `send` | Folded blue/ivory paper dart: send chat. |
++
++The seat arrow and headset cross deliberately use different off cues. Pause, cross and slash preserve meaning without relying on color. The multicolor brief supersedes the older strict two-tone palette for this candidate. Keep the original action strings as tooltip and accessible button names; glyphs themselves should be decorative within those buttons.
++
++## Theme variables — round 2
++
++The actual app captures (`comparison-light-v2.png` and `comparison-dark-v1.png` in the parent record) showed the initial illustration becoming washed out on light controls. The revised source uses CSS variable fills with navy-theme fallbacks. The light palette deepens every main material while preserving its hue. A separate `--tg-mark` gives pause/play/plus/cross a contrasting fill inside their badge; robot eyes and the paper fold have independent fills. Pause bars increased from 9 to 10 grid units.
++
++Set all variables together on the glyph or its wrapper. Exact recommended values:
++
++```css
++/* Dark Slate Navy — these are also the SVG fallbacks. */
++--tg-cream: #F1E7CC;
++--tg-cream-shade: #C4B99A;
++--tg-blue: #A3BDD1;
++--tg-blue-shade: #6F91AE;
++--tg-blue-deep: #4B6C87;
++--tg-mint: #A9C9B6;
++--tg-mint-shade: #729A85;
++--tg-gold: #DFC58E;
++--tg-gold-shade: #B99A60;
++--tg-coral: #DFA397;
++--tg-coral-shade: #B8746B;
++--tg-ink: #35485B;
++--tg-mark: #2B3F4F;
++--tg-eye: #F1E7CC;
++--tg-paper: #F1E7CC;
++
++/* Light Slate Navy; checked on button fill #BFCBDA. */
++--tg-cream: #746244;
++--tg-cream-shade: #4F422D;
++--tg-blue: #476783;
++--tg-blue-shade: #2E4D68;
++--tg-blue-deep: #1D374F;
++--tg-mint: #3A6B55;
++--tg-mint-shade: #244E3B;
++--tg-gold: #87692D;
++--tg-gold-shade: #5C461E;
++--tg-coral: #955C54;
++--tg-coral-shade: #6B3E39;
++--tg-ink: #1E3348;
++--tg-mark: #E8EFF4;
++--tg-eye: #E8EFF4;
++--tg-paper: #D7E4EC;
++```
++
++Rendered and inspected `review-context-v2.png`: both theme palettes at 96px and inside representative 36px/34px controls with 24px/22px glyphs. The revised light chair, headset, microphone and badge marks remain distinct from the #BFCBDA control fill. The original `review.png` and `review-light.png` are retained specifically for this contrast comparison. Main application render and fresh final review remain with the parent. These are exploration proposals rather than owner-approved final mappings.
