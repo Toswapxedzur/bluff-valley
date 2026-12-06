@@ -1,0 +1,379 @@
+--- /dev/null
++++ b/scripts/smoke-mode-options.js
+@@ -0,0 +1,118 @@
++// Real local MySQL creation -> play -> replay -> refund across offered modes.
++// node --env-file=/path/to/local-smoke.env scripts/smoke-mode-options.js
++// Uses only a fresh blv_logic_ schema, never the configured database's contents.
++import assert from 'node:assert/strict';
++import { randomBytes } from 'node:crypto';
++import mysql from 'mysql2/promise';
++import { isolatedDatabaseEnv } from './smoke-local-suite.js';
++import { C2S, S2C, encode } from '../src/lib/poker/protocol.js';
++
++const name = `blv_logic_modes_${randomBytes(6).toString('hex')}`;
++const env = isolatedDatabaseEnv(name);
++const adminUrl = new URL(env.DATABASE_URL); adminUrl.pathname = '/';
++const admin = await mysql.createConnection({ uri: adminUrl.href });
++let db, hub;
++try {
++  await admin.query(`CREATE DATABASE ${name} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
++  Object.assign(process.env, env);
++  db = await import('../src/lib/server/db.js');
++  await (await import('../src/lib/server/migrate.js')).ensureMigrated();
++  hub = (await import('../src/lib/server/poker/hub.js')).hub;
++  const { legalActions } = await import('../src/lib/server/poker/engine/index.js');
++  const { replayViews } = await import('../src/lib/server/replay-views.js');
++  const conns = [];
++  for (let i = 0; i < 4; i++) {
++    const id = `mode-player-${i}`;
++    await db.execute('INSERT INTO user(id,email,display_name,created_at,chips) VALUES(?,?,?,?,10000)', [id, id + '@example.test', id, Date.now()]);
++    const conn = { user: { id, displayName: id }, watching: new Set(), frames: [],
++      send(raw) { this.frames.push(typeof raw === 'string' ? JSON.parse(raw) : raw); } };
++    hub.addConnection(conn); conns.push(conn);
++  }
++  const base = { smallBlind: 1, bigBlind: 2, maxSeats: 4, minBuyin: 20, maxBuyin: 200, buyin: 100 };
++  const total = async () => {
++    const [wallet] = await db.query('SELECT COALESCE(SUM(chips),0) AS n FROM user');
++    const [escrow] = await db.query('SELECT COALESCE(SUM(stack),0) AS n FROM poker_escrow');
++    const [rewards] = await db.query("SELECT COALESCE(SUM(delta),0) AS n FROM chip_ledger WHERE reason IN ('achievement_reward','quest_reward')");
++    return Number(wallet.n) + Number(escrow.n) - Number(rewards.n);
++  };
++  // Rejected creation must neither debit the player nor leave an open row.
++  for (const cfg of [{ variant: 'big-two', maxSeats: 5 }, { variant: 'blackjack', decks: 3 },
++    { variant: 'holdem', straddle: 'false' }, { variant: 'holdem', ante: 3 }, { variant: 'missing' }, { variant: 'blackjack', buyin: 201 }]) {
++    conns[0].frames.length = 0;
++    await hub.handleMessage(conns[0], encode(C2S.TABLE_CREATE, { ...base, ...cfg }));
++    assert.ok(conns[0].frames.some(m => m.t === S2C.ERROR));
++    assert.equal(hub.tables.size, 0);
++    assert.equal((await db.queryOne('SELECT chips FROM user WHERE id=?', [conns[0].user.id])).chips, 10000);
++    assert.equal(Number((await db.queryOne('SELECT COUNT(*) AS n FROM poker_table')).n), 0);
++  }
++  const scenarios = [
++    { variant: 'holdem', ante: 1, actionTimeoutMs: 45000, straddle: true, runItTwice: true, players: 3 },
++    { variant: 'big-two', smallBlind: 5, maxSeats: 4, players: 4 },
++    { variant: 'blackjack', beBanker: true, buyin: 1000, blackjackPays: '6:5', decks: 8, dealerHitsSoft17: true, surrender: true, peek: false, players: 3 },
++    { variant: 'blackjack', beBanker: false, blackjackPays: '3:2', decks: 2, dealerHitsSoft17: false, surrender: false, peek: true, players: 1 }
++  ];
++  for (const scenario of scenarios) {
++    for (const c of conns) c.frames.length = 0;
++    const cfg = { ...base, ...scenario, name: 'Mode options smoke' };
++    await hub.handleMessage(conns[0], encode(C2S.TABLE_CREATE, cfg));
++    const created = conns[0].frames.find(m => m.t === S2C.TABLE_CREATED);
++    assert.ok(created, JSON.stringify(conns[0].frames.filter(m => m.t === S2C.ERROR)));
++    const table = hub.tables.get(created.tableId);
++    table.autoStart = false; table.clearStartTimer();
++    for (let i = 1; i < scenario.players; i++) {
++      table.addWatcher(conns[i]);
++      await hub.handleMessage(conns[i], encode(C2S.TABLE_SIT, { tableId: table.id, seat: hub.firstOpenSeat(table), buyin: 100 }));
++    }
++    const spectator = { watching: new Set(), frames: [], send(raw) { this.frames.push(JSON.parse(raw)); } };
++    table.addWatcher(spectator);
++    const before = await total();
++    assert.equal(table.config.minBuyin, cfg.minBuyin); assert.equal(table.config.maxBuyin, cfg.maxBuyin);
++    assert.equal(table.config.maxSeats, cfg.maxSeats);
++    if (scenario.variant === 'blackjack') {
++      for (const key of ['blackjackPays', 'decks', 'dealerHitsSoft17', 'surrender', 'peek']) assert.equal(table.gameConfig[key], cfg[key]);
++      assert.equal(table.seatForUser(conns[0].user.id).seat === table.bankerSeat, scenario.beBanker);
++    }
++    await table.beginHand();
++    assert.ok(table.hand, `${scenario.variant} starts a playable round`);
++    // Fast-forward only visual deal waiting; turn validation and money paths stay real.
++    table.dealHoldUntil = 0;
++    let actions = 0;
++    while (table.hand) {
++      assert.ok(actions++ < 250, `${scenario.variant} round terminates`);
++      const seat = table.hand.toActSeat;
++      const uid = table.seats.get(seat)?.userId;
++      const conn = conns.find(c => c.user.id === uid);
++      assert.ok(conn, 'a human fixture owns every acting seat');
++      let action;
++      if (table.game) {
++        const menu = table.game.legalActions(table.hand);
++        action = scenario.variant === 'blackjack'
++          ? menu.actions.find(a => a.type === 'bet') ? { type: 'bet', amount: 10 } : { type: 'stand' }
++          : table.game.defaultAction(table.hand, seat);
++      } else {
++        const menu = legalActions(table.hand);
++        action = { type: (menu.actions.find(a => a.type === 'allin') || menu.actions.find(a => a.type === 'call') || menu.actions.find(a => a.type === 'check')).type };
++      }
++      await hub.handleMessage(conn, encode(C2S.TABLE_ACTION, { tableId: table.id, action }));
++    }
++    const rows = await db.query('SELECT * FROM match_replay WHERE table_id=?', [table.id]);
++    assert.equal(rows.length, 1, 'one completed round is recorded');
++    const doc = JSON.parse(rows[0].replay_json);
++    if (scenario.variant === 'blackjack') for (const key of ['blackjackPays', 'decks', 'dealerHitsSoft17', 'surrender', 'peek']) assert.equal(doc.config[key], cfg[key]);
++    if (scenario.variant === 'holdem') { assert.equal(doc.config.ante, 1); assert.equal(doc.config.actionTimeoutMs, 45000); }
++    const replay = replayViews(doc, rows[0], { people: new Map(), viewerSeat: null });
++    assert.ok(replay?.steps.length > 1, 'the recorded custom game reconstructs for playback');
++    assert.equal(spectator.frames.some(m => m.t === S2C.TABLE_PRIVATE || m.t === S2C.TABLE_TURN), false);
++    for (let i = 0; i < scenario.players; i++) await hub.handleMessage(conns[i], encode(C2S.TABLE_LEAVE, { tableId: table.id }));
++    table.removeWatcher(spectator);
++    await hub.maybeCloseTable(table);
++    assert.equal(Number((await db.queryOne('SELECT COUNT(*) AS n FROM poker_escrow')).n), 0);
++    assert.equal(await total(), before, 'wallets plus escrow conserved, excluding explicit rewards');
++    assert.equal(hub.tables.size, 0);
++    console.log(JSON.stringify({ variant: scenario.variant, banker: scenario.beBanker ?? null, players: scenario.players, actions, replay: true, escrow: 0, passed: true }));
++  }
++} finally {
++  if (hub) await hub.shutdown();
++  if (db) await db.closePool();
++  await admin.query(`DROP DATABASE IF EXISTS ${name}`); await admin.end();
++}
+--- a/src/lib/i18n/static-zh.json
++++ b/src/lib/i18n/static-zh.json
+@@ -620,5 +620,6 @@
+   "✓ You're in — good luck!": "✓ 你已经加入了——祝你好运！",
+   "＋ Add": "＋ 添加",
+   "＋ Add friend": "＋ 添加好友",
+-  "＋ Group": "＋ 新建群聊"
++  "＋ Group": "＋ 新建群聊",
++  "Use positive whole-number stakes; small blind must not exceed big blind.": "请使用正整数筹码；小盲注不能高于大盲注。"
+ }
+--- a/src/lib/poker/components/NewTableModal.svelte
++++ b/src/lib/poker/components/NewTableModal.svelte
+@@ -15,7 +15,7 @@
+   // bankroll, up to their whole wallet) or plays while a wealthy bot banks.
+ 
+   import { TABLE_GAME_MODES, isShedding as isSheddingFn } from "$lib/poker/games.js";
+-  import { ACTION_CLOCK_MS, DEFAULT_ACTION_CLOCK_MS } from "$lib/poker/table-options.js";
++  import { ACTION_CLOCK_MS, DEFAULT_ACTION_CLOCK_MS, validCustomStakes } from "$lib/poker/table-options.js";
+   import { fade, scale } from "svelte/transition";
+   import { d, DUR } from "$lib/motion.js";
+   import Checkbox from "$lib/components/Checkbox.svelte";
+@@ -62,6 +62,7 @@
+   let bjPeek = $state(true); // true = American peek; false = European no-peek
+ 
+   const isCustom = $derived(stake === "custom");
++  const validStakes = $derived(!isCustom || validCustomStakes(customSb, isBanked ? customSb : customBb));
+ 
+   const smallBlind = $derived(
+     isCustom ? Math.max(1, Math.floor(customSb || 0)) : PRESETS[stake].sb
+@@ -76,7 +77,7 @@
+   const rangeMin = $derived((validLimits ? minBuyinUnits : 20) * unit);
+   const rangeMax = $derived((validLimits ? maxBuyinUnits : 100) * unit);
+   const validAnte = $derived(isBanked || (Number.isSafeInteger(ante) && ante >= 0 && ante <= bigBlind));
+-  const canCreate = $derived(canAfford && validLimits && validAnte && [unit, rangeMin, rangeMax, buyinCeil].every(Number.isSafeInteger));
++  const canCreate = $derived(canAfford && validStakes && validLimits && validAnte && [unit, rangeMin, rangeMax, buyinCeil].every(Number.isSafeInteger));
+ 
+   const wallet = $derived(walletChips ?? 0);
+   // The creator's own ceiling — a blackjack banker may bank up to their wallet.
+@@ -224,9 +225,10 @@
+       </div>
+       {#if isCustom}
+         <div class="custom-stakes">
+-          <label>{lc(isShedding ? "Ante" : isBanked ? "Min bet" : "Small blind")}<input aria-label={lc(isShedding ? "Ante" : isBanked ? "Minimum bet" : "Small blind")} type="number" min="1" step="1" bind:value={customSb} /></label>
+-          {#if !isBanked}<label>{lc("Big blind")}<input type="number" min={smallBlind} step="1" bind:value={customBb} /></label>{/if}
+-        </div>
++          <label>{lc(isShedding ? "Ante" : isBanked ? "Min bet" : "Small blind")}<input aria-label={lc(isShedding ? "Ante" : isBanked ? "Minimum bet" : "Small blind")} type="number" min="1" step="1" bind:value={customSb} aria-invalid={!validStakes} aria-describedby={!validStakes ? "new-table-stake-error" : undefined} /></label>
++          {#if !isBanked}<label>{lc("Big blind")}<input type="number" min={smallBlind} step="1" bind:value={customBb} aria-invalid={!validStakes} aria-describedby={!validStakes ? "new-table-stake-error" : undefined} /></label>{/if}
++        </div>
++        {#if !validStakes}<p id="new-table-stake-error" class="rule-note" role="alert">{lc("Use positive whole-number stakes; small blind must not exceed big blind.")}</p>{/if}
+       {/if}
+       <div class="control-row">
+         <span id="new-table-seats">{lc("Seats")}</span>
+--- a/src/lib/poker/table-options.js
++++ b/src/lib/poker/table-options.js
+@@ -1,3 +1,9 @@
+ // Shared choices for table creation and the authoritative decision clock.
+ export const ACTION_CLOCK_MS = [15_000, 25_000, 45_000];
+ export const DEFAULT_ACTION_CLOCK_MS = 25_000;
++
++// Validate the typed values before the modal derives bounded preview amounts.
++// A fractional/empty stake must not silently turn into another table's rules.
++export function validCustomStakes(small, big) {
++  return Number.isSafeInteger(small) && small >= 1 && Number.isSafeInteger(big) && big >= small;
++}
+--- /dev/null
++++ b/src/lib/poker/table-options.test.js
+@@ -0,0 +1,12 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { validCustomStakes } from './table-options.js';
++
++test('custom stakes preserve whole-chip values and reject missing, fractional or reversed blinds', () => {
++  for (const [small, big] of [[1, 2], [5, 5], [25, 50]]) assert.equal(validCustomStakes(small, big), true);
++  for (const value of [undefined, null, '', '1', 0, -1, 1.5, Infinity, NaN, 2 ** 53]) {
++    assert.equal(validCustomStakes(value, 2), false);
++    assert.equal(validCustomStakes(1, value), false);
++  }
++  assert.equal(validCustomStakes(5, 2), false);
++});
+--- a/src/lib/server/poker/hub.js
++++ b/src/lib/server/poker/hub.js
+@@ -41,6 +41,9 @@
+ /** Quick Play's tables: Hold'em ring games (not another game's, not a tournament or Sprint table). */
+ const isQuickPlayTable = (t) => t.config.variant === "holdem" && !t.isTournament;
+ 
++// Numeric form strings are supported; JSON booleans/arrays are not chip amounts.
++const tableNumber = value => typeof value === "number" || (typeof value === "string" && value.trim() !== "") ? Number(value) : NaN;
++
+ export class PokerHub {
+   constructor() {
+     // a metal unlocked by peak wealth: that player's own "new look" banner, wherever they are
+@@ -343,13 +346,17 @@
+   // ------------------------------------------------------- create / quickplay
+ 
+   _validateTableCfg(cfg) {
++    if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)
++      || ["straddle", "runItTwice"].some(key => cfg[key] !== undefined && typeof cfg[key] !== "boolean")) {
++      return { error: "Invalid table settings." };
++    }
+     if (isBankedGame(cfg.variant)) return this._validateBankedCfg(cfg);
+-    const sb = Number(cfg.smallBlind);
+-    const bb = Number(cfg.bigBlind);
+-    const maxSeats = Number(cfg.maxSeats);
+-    const minBuyin = Number(cfg.minBuyin);
+-    const maxBuyin = Number(cfg.maxBuyin);
+-    const buyin = Number(cfg.buyin);
++    const sb = tableNumber(cfg.smallBlind);
++    const bb = tableNumber(cfg.bigBlind);
++    const maxSeats = tableNumber(cfg.maxSeats);
++    const minBuyin = tableNumber(cfg.minBuyin);
++    const maxBuyin = tableNumber(cfg.maxBuyin);
++    const buyin = tableNumber(cfg.buyin);
+     if (![sb, bb, maxSeats, minBuyin, maxBuyin, buyin].every(Number.isSafeInteger)) {
+       return { error: "Invalid table settings." };
+     }
+@@ -360,8 +367,8 @@
+     if (buyin < minBuyin || buyin > maxBuyin) return { error: "Your buy-in is out of range." };
+     const variant = cfg.variant || "holdem";
+     if (!VARIANT_KEYS.includes(variant)) return { error: "Unknown game variant." };
+-    const ante = Number(cfg.ante ?? 0);
+-    const actionTimeoutMs = Number(cfg.actionTimeoutMs ?? DEFAULT_ACTION_CLOCK_MS);
++    const ante = tableNumber(cfg.ante ?? 0);
++    const actionTimeoutMs = tableNumber(cfg.actionTimeoutMs ?? DEFAULT_ACTION_CLOCK_MS);
+     if (!Number.isSafeInteger(ante) || ante < 0 || ante > bb || !ACTION_CLOCK_MS.includes(actionTimeoutMs)) {
+       return { error: "Invalid table settings." };
+     }
+@@ -374,11 +381,13 @@
+   // rule knobs are merged in (blackjack has several; other games use defaults).
+   _validateBankedCfg(cfg) {
+     const game = cfg.variant;
+-    const minBet = Number(cfg.smallBlind ?? cfg.minBet);
+-    const maxSeats = Number(cfg.maxSeats);
+-    const minBuyin = Number(cfg.minBuyin);
+-    const maxBuyin = Number(cfg.maxBuyin);
+-    const buyin = Number(cfg.buyin);
++    const flags = game === "blackjack" ? ["beBanker", "dealerHitsSoft17", "surrender", "peek"] : ["beBanker"];
++    if (flags.some(key => cfg[key] !== undefined && typeof cfg[key] !== "boolean")) return { error: "Invalid table settings." };
++    const minBet = tableNumber(cfg.smallBlind ?? cfg.minBet);
++    const maxSeats = tableNumber(cfg.maxSeats);
++    const minBuyin = tableNumber(cfg.minBuyin);
++    const maxBuyin = tableNumber(cfg.maxBuyin);
++    const buyin = tableNumber(cfg.buyin);
+     if (![minBet, maxSeats, minBuyin, maxBuyin, buyin].every(Number.isSafeInteger)) {
+       return { error: "Invalid table settings." };
+     }
+@@ -395,7 +404,11 @@
+     if (!beBanker && buyin > maxBuyin) return { error: "Your buy-in is out of range." };
+     let rules = {};
+     if (game === "blackjack") {
+-      const decks = [1, 2, 6, 8].includes(Number(cfg.decks)) ? Number(cfg.decks) : 1;
++      if ((cfg.decks !== undefined && ![1, 2, 6, 8].includes(tableNumber(cfg.decks)))
++        || (cfg.blackjackPays !== undefined && !["3:2", "6:5"].includes(cfg.blackjackPays))) {
++        return { error: "Invalid table settings." };
++      }
++      const decks = [1, 2, 6, 8].includes(tableNumber(cfg.decks)) ? tableNumber(cfg.decks) : 1;
+       rules = {
+         dealerHitsSoft17: !!cfg.dealerHitsSoft17,
+         blackjackPays: cfg.blackjackPays === "6:5" ? "6:5" : "3:2",
+--- /dev/null
++++ b/src/lib/server/poker/mode-options.test.js
+@@ -0,0 +1,97 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { PokerHub } from './hub.js';
++import { blackjack } from './games/blackjack.js';
++import { bigTwo } from './games/big-two.js';
++
++const base = { smallBlind: 5, bigBlind: 10, maxSeats: 4, minBuyin: 20, maxBuyin: 500, buyin: 200 };
++
++test('all offered mode seat and buy-in boundaries validate without changing the selected amounts', () => {
++  const hub = new PokerHub(); let cases = 0;
++  for (const [variant, seats] of [['holdem', [2, 6, 9]], ['big-two', [2, 3, 4]], ['blackjack', [2, 4, 6]]]) {
++    for (const maxSeats of seats) for (const stake of [1, 2, 5, 25]) for (const [min, max] of [[1, 1], [1, 1000], [20, 100]]) for (const end of [min, max]) {
++      const unit = variant === 'holdem' ? stake * 2 : stake, buyin = end * unit;
++      const cfg = { ...base, variant, maxSeats, smallBlind: stake, bigBlind: stake * 2, minBuyin: min * unit, maxBuyin: max * unit, buyin };
++      const result = hub._validateTableCfg(cfg);
++      assert.equal(result.error, undefined, JSON.stringify(cfg));
++      assert.equal(result.buyin, buyin); assert.equal(result.maxSeats, maxSeats); cases++;
++    }
++  }
++  assert.equal(cases, 216);
++  for (const [variant, invalidSeats] of [['holdem', [1, 10]], ['big-two', [1, 5]], ['blackjack', [1, 8]]]) {
++    for (const maxSeats of invalidSeats) assert.ok(hub._validateTableCfg({ ...base, variant, maxSeats }).error);
++    assert.ok(hub._validateTableCfg({ ...base, variant, minBuyin: 2 }).error);
++    assert.ok(hub._validateTableCfg({ ...base, variant, maxBuyin: base.minBuyin - 1 }).error);
++  }
++  for (const variant of ['holdem', 'big-two', 'blackjack']) {
++    for (const buyin of [base.minBuyin - 1, base.maxBuyin + 1]) assert.ok(hub._validateTableCfg({ ...base, variant, buyin }).error);
++  }
++  assert.equal(hub._validateTableCfg({ ...base, variant: 'blackjack', beBanker: true, buyin: 1000 }).error, undefined);
++});
++
++test('all 64 blackjack rule combinations survive validation, deck construction and settlement', () => {
++  const hub = new PokerHub(); let cases = 0;
++  for (const decks of [1, 2, 6, 8]) for (const blackjackPays of ['3:2', '6:5']) {
++    for (const dealerHitsSoft17 of [false, true]) for (const surrender of [false, true]) for (const peek of [false, true]) {
++      const rules = { decks, blackjackPays, dealerHitsSoft17, surrender, peek };
++      const validated = hub._validateTableCfg({ ...base, variant: 'blackjack', ...rules });
++      assert.deepEqual(validated.rules, rules);
++      assert.equal(blackjack.deck(rules).length, decks * 52);
++      let state = blackjack.startRound({ players: [{ seat: 0, stack: 10000 }, { seat: 1, stack: 200 }], bankerSeat: 0,
++        deck: ['As', '9c', 'Th', '8d', ...blackjack.deck(rules)], config: { minBet: 5, ...validated.rules } });
++      state = blackjack.applyAction(state, { type: 'bet', seat: 1, amount: 10 }).state;
++      assert.ok(blackjack.isComplete(state));
++      const deltas = blackjack.settle(state);
++      assert.equal(deltas.reduce((n, p) => n + p.delta, 0), 0);
++      assert.equal(deltas.find(p => p.seat === 1).delta, blackjackPays === '3:2' ? 15 : 12);
++      const start = deck => blackjack.startRound({ players: [{ seat: 0, stack: 10000 }, { seat: 1, stack: 200 }], bankerSeat: 0,
++        deck: [...deck, ...blackjack.deck(rules)], config: { minBet: 5, ...validated.rules } });
++      let soft = blackjack.applyAction(start(['Ts', 'Ac', '8h', '6d', '2s']), { type: 'bet', seat: 1, amount: 10 }).state;
++      soft = blackjack.applyAction(soft, { type: 'stand', seat: 1 }).state;
++      assert.equal(blackjack.settle(soft).find(p => p.seat === 1).delta, dealerHitsSoft17 ? -10 : 10);
++      const surrenderRound = blackjack.applyAction(start(['Ts', '9c', '6h', '8d']), { type: 'bet', seat: 1, amount: 10 }).state;
++      assert.equal(blackjack.legalActions(surrenderRound).actions.some(a => a.type === 'surrender'), surrender);
++      if (surrender) assert.equal(blackjack.settle(blackjack.applyAction(surrenderRound, { type: 'surrender', seat: 1 }).state).find(p => p.seat === 1).delta, -5);
++      else assert.throws(() => blackjack.applyAction(surrenderRound, { type: 'surrender', seat: 1 }));
++      let peekRound = blackjack.applyAction(start(['5s', 'Ac', '6h', 'Td', '2s']), { type: 'bet', seat: 1, amount: 10 }).state;
++      assert.equal(blackjack.isComplete(peekRound), peek);
++      if (!peek) peekRound = blackjack.applyAction(peekRound, { type: 'double', seat: 1 }).state;
++      assert.equal(blackjack.settle(peekRound).find(p => p.seat === 1).delta, peek ? -10 : -20);
++      cases++;
++    }
++  }
++  assert.equal(cases, 64);
++});
++
++test('Big Two plays to completion at every offered seat count and ante without leaking hands', () => {
++  for (const seats of [2, 3, 4]) for (const minBet of [1, 5, 25]) {
++    let state = bigTwo.startRound({ players: Array.from({ length: seats }, (_, seat) => ({ seat, userId: String(seat), stack: minBet * 20 })),
++      deck: bigTwo.deck(), config: { minBet } });
++    const view = bigTwo.publicView(state);
++    assert.equal('deck' in view, false); assert.ok(view.players.every(p => !('hand' in p) && p.cardCount === 13));
++    for (let seat = 0; seat < seats; seat++) assert.equal(bigTwo.privateFor(state, seat).holeCards.length, 13);
++    let actions = 0;
++    while (!bigTwo.isComplete(state)) {
++      assert.ok(actions++ < 200);
++      state = bigTwo.applyAction(state, bigTwo.defaultAction(state, bigTwo.actorSeat(state))).state;
++    }
++    const results = bigTwo.settle(state);
++    assert.equal(results.reduce((n, p) => n + p.delta, 0), 0);
++    assert.equal(results.find(p => p.seat === state.winner).delta, minBet * (seats - 1));
++  }
++});
++
++test('malformed optional rules are rejected instead of silently selecting another rule', () => {
++  const hub = new PokerHub();
++  for (const [variant, fields] of [['holdem', ['straddle', 'runItTwice']], ['blackjack', ['beBanker', 'dealerHitsSoft17', 'surrender', 'peek']]]) {
++    for (const field of fields) for (const value of ['false', 'true', 0, 1, null, [], {}]) {
++      assert.ok(hub._validateTableCfg({ ...base, variant, [field]: value }).error, `${variant} ${field}=${JSON.stringify(value)}`);
++    }
++  }
++  for (const decks of [0, 3, 4, 9, 1.5, 'bad', null, true, [1]]) assert.ok(hub._validateTableCfg({ ...base, variant: 'blackjack', decks }).error, `decks=${decks}`);
++  for (const blackjackPays of ['2:1', '', false, null]) assert.ok(hub._validateTableCfg({ ...base, variant: 'blackjack', blackjackPays }).error);
++  for (const variant of ['holdem', 'big-two', 'blackjack']) for (const field of ['smallBlind', 'maxSeats', 'minBuyin', 'maxBuyin', 'buyin']) {
++    for (const value of [true, false, [], [100], {}, null, '']) assert.ok(hub._validateTableCfg({ ...base, variant, [field]: value }).error, `${variant} ${field}=${JSON.stringify(value)}`);
++  }
++  assert.equal(hub._validateTableCfg({ ...base, variant: 'blackjack', decks: '2' }).rules.decks, 2);
++});
