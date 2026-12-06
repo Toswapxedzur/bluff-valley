@@ -91,7 +91,7 @@ test('hanging up during call permission setup cancels the late microphone stream
   const m = media(); let resolve;
   const pending = new Promise(r => { resolve = r; });
   const { voice, poker, calls, frames } = setup(() => pending);
-  poker.call = { callId: 'call', state: 'active' };
+  poker.call = { callId: 'call', state: 'active', room: 'conversation' };
   const joining = voice.join('conversation'); calls.hangup(); resolve(m.stream); await joining;
   assert.equal(poker.call, null); assert.equal(voice.active, false);
   assert.equal(m.track.readyState, 'ended'); assert.equal(joins(frames).length, 0);
@@ -99,7 +99,7 @@ test('hanging up during call permission setup cancels the late microphone stream
 
 test('a dropped direct call clears call UI and releases media', async () => {
   const m = media(), { voice, poker } = setup(() => Promise.resolve(m.stream));
-  poker.call = { callId: 'call', state: 'active' }; await voice.join('conversation'); poker.ws.onclose();
+  poker.call = { callId: 'call', state: 'active', room: 'conversation' }; await voice.join('conversation'); poker.ws.onclose();
   assert.equal(poker.call, null); assert.equal(voice.active, false); assert.equal(m.track.readyState, 'ended');
 });
 
@@ -108,4 +108,103 @@ test('a revoked session cannot rejoin voice or keep its microphone stream', asyn
   poker._watching.add('table'); await voice.join('table'); poker.ws.onclose(); frames.length = 0;
   poker._onMessage(encode(S2C.HELLO_OK, { user: null }));
   assert.equal(voice.active, false); assert.equal(m.track.readyState, 'ended'); assert.equal(joins(frames).length, 0);
+});
+
+test('accepting a direct call switches away from table media before joining the private room', async () => {
+  const table = media(), dm = media(); let requests = 0;
+  const { voice, poker, calls, frames } = setup(() => Promise.resolve(++requests === 1 ? table.stream : dm.stream));
+  await voice.join('table');
+  poker.incomingCall = { callId: 'call', fromUserId: 'b' }; calls.accept();
+  calls._onState({ callId: 'call', state: 'active', peer: { userId: 'b' }, room: 'dm' });
+  await new Promise(setImmediate);
+  assert.equal(table.track.readyState, 'ended');
+  assert.equal(voice._tableId, 'dm');
+  assert.deepEqual(joins(frames).map(f => f.tableId), ['table', 'dm']); voice.leave();
+});
+
+test('hangup before invite acknowledgement cannot revive the call or microphone', async () => {
+  let requests = 0;
+  const { poker, calls, frames } = setup(() => { requests++; return Promise.resolve(media().stream); });
+  calls.start('b', 'Beta'); calls.hangup();
+  poker._onMessage(encode(S2C.CALL_STATE, { callId: 'late', state: 'ringing', peer: { userId: 'b' } }));
+  poker._onMessage(encode(S2C.CALL_STATE, { callId: 'late', state: 'active', peer: { userId: 'b' }, room: 'dm' }));
+  await Promise.resolve();
+  assert.equal(poker.call, null);
+  assert.equal(requests, 0);
+  assert.ok(frames.some(f => f.t === C2S.CALL_END && f.callId === 'late'));
+});
+
+test('room cleanup cancels pending permission without stopping another room', async () => {
+  let resolve; const m = media();
+  const { voice, frames } = setup(() => new Promise(r => { resolve = r; }));
+  const joining = voice.join('old'); voice.leaveRoom('other');
+  assert.equal(voice._joining, true);
+  voice.leaveRoom('old'); resolve(m.stream); await joining;
+  assert.equal(m.track.readyState, 'ended'); assert.equal(joins(frames).length, 0);
+});
+
+test('identity loss cancels pending permission before a late stream resolves', async () => {
+  let resolve; const m = media();
+  const { voice, poker, frames } = setup(() => new Promise(r => { resolve = r; }));
+  const joining = voice.join('table'); poker.ws.onclose();
+  poker._onMessage(encode(S2C.HELLO_OK, { user: null }));
+  resolve(m.stream); await joining;
+  assert.equal(voice.active, false); assert.equal(m.track.readyState, 'ended');
+  assert.equal(joins(frames).length, 0);
+});
+
+test('disconnect stops the ringtone and clears the incoming prompt', () => {
+  const { poker } = setup(() => Promise.resolve(media().stream)); let stopped = 0;
+  poker.incomingCall = { callId: 'call' }; poker._ring = { stop() { stopped++; } };
+  poker.ws.onclose();
+  assert.equal(poker.incomingCall, null); assert.equal(stopped, 1);
+});
+
+test('a passive sibling tab neither joins nor ends a call initiated or accepted elsewhere', async () => {
+  let requests = 0;
+  const { poker, calls, frames } = setup(() => { requests++; return Promise.resolve(media().stream); });
+  calls._onState({ callId: 'other-tab', state: 'ringing', peer: { userId: 'b' } });
+  poker.incomingCall = { callId: 'other-tab' };
+  calls._onState({ callId: 'other-tab', state: 'active', peer: { userId: 'b' }, room: 'dm' });
+  await new Promise(setImmediate);
+  assert.equal(poker.call, null); assert.equal(poker.incomingCall, null); assert.equal(requests, 0);
+  assert.equal(frames.filter(f => f.t === C2S.CALL_END).length, 0);
+});
+
+test('an old ended acknowledgement cannot tear down a newer pending call', () => {
+  const { poker, calls } = setup(() => Promise.resolve(media().stream));
+  calls.start('b', 'Beta');
+  calls._onState({ callId: 'old', state: 'ended', peer: { userId: 'b' } });
+  assert.equal(poker.call.state, 'calling');
+  calls._onState({ callId: 'new', state: 'busy', peer: { userId: 'b' } });
+  assert.equal(poker.call, null);
+});
+
+test('a rejected invite releases the request so another friend can be called', () => {
+  const { poker, calls, frames } = setup(() => Promise.resolve(media().stream));
+  calls.start('b', 'Beta');
+  poker._onMessage(encode(S2C.ERROR, { requestType: C2S.CALL_INVITE, msg: 'You can only call friends.' }));
+  calls.hangup(); calls.start('c', 'Gamma');
+  assert.equal(poker.call.peer.userId, 'c');
+  assert.equal(frames.filter(f => f.t === C2S.CALL_INVITE).length, 2);
+});
+
+test('unacknowledged invites expire and transport loss permits retry', () => {
+  const { poker, calls, timers } = setup(() => Promise.resolve(media().stream));
+  calls.start('b', 'Beta'); calls.hangup();
+  timers.get(calls._inviteTimer).fn();
+  calls.start('c', 'Gamma'); assert.equal(poker.call.peer.userId, 'c');
+  poker.ws.onclose();
+  calls.start('d', 'Delta'); assert.equal(poker.call.peer.userId, 'd');
+});
+
+test('a late acknowledgement after timeout ends the orphan without harming a newer invite', () => {
+  const { poker, calls, frames, timers } = setup(() => Promise.resolve(media().stream));
+  calls.start('b', 'Beta'); const requestId = calls._pendingInvite.requestId;
+  timers.get(calls._inviteTimer).fn(); calls.start('c', 'Gamma');
+  calls._onState({ callId: 'expired', requestId, state: 'ringing', peer: { userId: 'b' } });
+  calls._onState({ callId: 'expired', requestId, state: 'active', peer: { userId: 'b' }, room: 'old-dm' });
+  assert.equal(poker.call.peer.userId, 'c');
+  assert.ok(frames.some(f => f.t === C2S.CALL_END && f.callId === 'expired'));
+  assert.equal(joins(frames).length, 0);
 });

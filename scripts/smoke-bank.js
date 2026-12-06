@@ -176,5 +176,4 @@ try {
   await execute("DELETE FROM poker_table WHERE id = ?", [tid]).catch(() => {});
   for (const id of [U0, U1]) await execute("DELETE FROM user WHERE id = ?", [id]).catch(() => {});
   await closePool();
-  process.exit(0);
 }

@@ -21,7 +21,10 @@ const ARCHIVE_URL = (process.env.REPLAY_ARCHIVE_URL || "").replace(/\/$/, "");
 const ARCHIVE_TIMEOUT_MS = 2500;
 
 async function loadDocument(row) {
-  if (row.replay_json) return { doc: JSON.parse(row.replay_json), archived: false, offline: false };
+  if (row.replay_json) {
+    try { return { doc: JSON.parse(row.replay_json), archived: false, offline: false }; }
+    catch { /* damaged local document — try the archive, then the saved summary */ }
+  }
   if (row.archive_ref && ARCHIVE_URL) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), ARCHIVE_TIMEOUT_MS);

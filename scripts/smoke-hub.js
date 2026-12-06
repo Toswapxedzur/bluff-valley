@@ -58,7 +58,7 @@ try {
   const snapA = last(cA, S2C.LOBBY);
   assert.equal(snapA.tables.length, 1, "lobby shows the new table");
   assert.equal(snapA.tables[0].seated, 1, "table shows 1 seated");
-  assert.ok(snapA.players.find((p) => p.id === A && p.location === tid), "Alice presence at the table");
+  assert.equal('players' in snapA, false, "lobby snapshots do not publish player presence or locations");
   console.log("  [1] create OK");
 
   // 2) Insufficient chips -> refused, no table.
@@ -107,5 +107,4 @@ try {
   for (const id of cleanupIds) await execute("DELETE FROM user WHERE id = ?", [id]).catch(() => {});
   await execute("DELETE FROM poker_table WHERE created_by IS NULL AND 1=0").catch(() => {});
   await closePool();
-  process.exit(0);
 }

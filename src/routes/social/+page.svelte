@@ -42,7 +42,7 @@
     poker.loadConvs();
     const to = $page.url.searchParams.get("to");
     if (to) { poker.openDmWith(to); mobileThread = true; }
-    return () => poker.closeConv();
+    return () => { calls.hangup(); poker.closeConv(); };
   });
 
   // Autoscroll the thread to the newest message.
@@ -79,7 +79,10 @@
   let renameVal = $state("");
   $effect(() => { openId; groupPanel = false; }); // close the panel when switching chats
   // Leave any active call when switching conversations or leaving the page.
-  $effect(() => { openId; return () => { if (voice.active) voice.leave(); }; });
+  $effect(() => {
+    const id = openId;
+    return () => { if (id && poker.call?.room === id) calls.hangup(); else voice.leaveRoom(id); };
+  });
   function togglePick(id) { const s = new Set(groupPick); s.has(id) ? s.delete(id) : s.add(id); groupPick = s; }
   function makeGroup() {
     if (!groupTitle.trim() || groupPick.size === 0) return;

@@ -92,5 +92,4 @@ try {
   for (const t of hub.tables.values()) { t.clearActionTimer?.(); t.clearStartTimer?.(); }
   for (const id of cleanupIds) await execute("DELETE FROM user WHERE id = ?", [id]).catch(() => {});
   await closePool();
-  process.exit(0);
 }

@@ -1,0 +1,584 @@
+--- a/scripts/smoke-bank.js
++++ b/scripts/smoke-bank.js
+@@ -176,5 +176,4 @@
+   await execute("DELETE FROM poker_table WHERE id = ?", [tid]).catch(() => {});
+   for (const id of [U0, U1]) await execute("DELETE FROM user WHERE id = ?", [id]).catch(() => {});
+   await closePool();
+-  process.exit(0);
+ }
+--- a/scripts/smoke-escrow.js
++++ b/scripts/smoke-escrow.js
+@@ -109,5 +109,4 @@
+   await execute("DELETE FROM poker_escrow WHERE user_id = ?", [U]).catch(() => {});
+   for (const id of cleanupIds) await execute("DELETE FROM user WHERE id = ?", [id]).catch(() => {});
+   await closePool();
+-  process.exit(0);
+ }
+--- a/scripts/smoke-hub-concurrency.js
++++ b/scripts/smoke-hub-concurrency.js
+@@ -92,5 +92,4 @@
+   for (const t of hub.tables.values()) { t.clearActionTimer?.(); t.clearStartTimer?.(); }
+   for (const id of cleanupIds) await execute("DELETE FROM user WHERE id = ?", [id]).catch(() => {});
+   await closePool();
+-  process.exit(0);
+ }
+--- a/scripts/smoke-hub.js
++++ b/scripts/smoke-hub.js
+@@ -58,7 +58,7 @@
+   const snapA = last(cA, S2C.LOBBY);
+   assert.equal(snapA.tables.length, 1, "lobby shows the new table");
+   assert.equal(snapA.tables[0].seated, 1, "table shows 1 seated");
+-  assert.ok(snapA.players.find((p) => p.id === A && p.location === tid), "Alice presence at the table");
++  assert.equal('players' in snapA, false, "lobby snapshots do not publish player presence or locations");
+   console.log("  [1] create OK");
+ 
+   // 2) Insufficient chips -> refused, no table.
+@@ -107,5 +107,4 @@
+   for (const id of cleanupIds) await execute("DELETE FROM user WHERE id = ?", [id]).catch(() => {});
+   await execute("DELETE FROM poker_table WHERE created_by IS NULL AND 1=0").catch(() => {});
+   await closePool();
+-  process.exit(0);
+ }
+--- /dev/null
++++ b/scripts/smoke-local-suite.js
+@@ -0,0 +1,69 @@
++// Broad legacy integration smokes, each in a fresh disposable LOCAL schema.
++// Run: node --env-file=/path/to/local-smoke.env scripts/smoke-local-suite.js
++// Success requires a completion marker as well as exit 0: older smoke scripts
++// used process.exit(0) in finally, which could conceal a failed assertion.
++import assert from 'node:assert/strict';
++import { randomBytes } from 'node:crypto';
++import { spawn } from 'node:child_process';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import mysql from 'mysql2/promise';
++
++const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
++export function isolatedDatabaseEnv(name, source = process.env) {
++  assert.match(name, /^blv_logic_[a-z0-9_]+$/);
++  const configured = source.DATABASE_URL ? new URL(source.DATABASE_URL) : null;
++  const host = configured?.hostname.replace(/^\[|\]$/g, '') || source.MYSQL_HOST;
++  assert.ok(['127.0.0.1', 'localhost', '::1'].includes(host), 'refusing a non-local MySQL host');
++  const port = configured?.port || source.MYSQL_PORT || '3306';
++  const url = new URL(`mysql://${host === '::1' ? '[::1]' : host}:${port}/${name}`);
++  url.username = configured ? decodeURIComponent(configured.username) : source.MYSQL_USER || 'root';
++  url.password = configured ? decodeURIComponent(configured.password) : source.MYSQL_PASSWORD || '';
++  return { ...source, DATABASE_URL: url.href, MYSQL_HOST: host, MYSQL_PORT: String(port),
++    MYSQL_USER: decodeURIComponent(url.username), MYSQL_PASSWORD: decodeURIComponent(url.password), MYSQL_DATABASE: name };
++}
++
++const cases = [
++  ['smoke-wallet.js', '[smoke-wallet] OK'],
++  ['smoke-bank.js', '[smoke-bank] ALL OK'],
++  ['smoke-escrow.js', '[smoke-escrow] ALL OK'],
++  ['smoke-hub-concurrency.js', '[smoke-hub-concurrency] ALL OK'],
++  ['smoke-hub.js', '[smoke-hub] ALL OK']
++];
++
++function run(args, env) {
++  return new Promise(resolveResult => {
++    const child = spawn(process.execPath, args, { cwd: root, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
++    let output = '', timedOut = false;
++    for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { output = (output + chunk).slice(-16000); });
++    const timer = setTimeout(() => { timedOut = true; process.kill(-child.pid, 'SIGTERM'); }, 20000);
++    const killTimer = setTimeout(() => { if (child.exitCode === null && child.signalCode === null) process.kill(-child.pid, 'SIGKILL'); }, 25000);
++    child.once('error', error => { clearTimeout(timer); clearTimeout(killTimer); resolveResult({ code: null, timedOut, output: error.message }); });
++    child.once('close', code => { clearTimeout(timer); clearTimeout(killTimer); resolveResult({ code, timedOut, output }); });
++  });
++}
++export async function runSuite() {
++  const pinned = isolatedDatabaseEnv('blv_logic_probe');
++  const adminUrl = new URL(pinned.DATABASE_URL); adminUrl.pathname = '/';
++  const admin = await mysql.createConnection({ uri: adminUrl.href });
++  const results = [];
++  try {
++    for (const [file, marker] of cases) {
++      const name = `blv_logic_suite_${randomBytes(6).toString('hex')}`;
++      await admin.query(`CREATE DATABASE ${name} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
++      const env = isolatedDatabaseEnv(name);
++      try {
++        const migrated = await run(['scripts/migrate.js'], env);
++        assert.ok(migrated.code === 0 && !migrated.timedOut, 'isolated schema migration must succeed');
++        const result = await run(['scripts/' + file], env);
++        const passed = result.code === 0 && !result.timedOut && result.output.includes(marker);
++        results.push({ file, passed, exitCode: result.code, completionMarker: result.output.includes(marker), timedOut: result.timedOut });
++        console.log(JSON.stringify(results.at(-1)));
++        if (!passed) console.log(result.output || '(no completion output)');
++      } finally { await admin.query(`DROP DATABASE IF EXISTS ${name}`); }
++    }
++  } finally { await admin.end(); }
++  assert.ok(results.every(r => r.passed), 'one or more isolated integration smokes failed');
++}
++
++if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await runSuite();
+--- /dev/null
++++ b/scripts/smoke-local-suite.test.js
+@@ -0,0 +1,29 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { spawnSync } from 'node:child_process';
++import { isolatedDatabaseEnv } from './smoke-local-suite.js';
++
++test('discrete local settings pin the child URL despite a conflicting project env file', () => {
++  const dir = mkdtempSync(join(tmpdir(), 'bv-smoke-env-'));
++  try {
++    writeFileSync(join(dir, '.env'), 'DATABASE_URL=mysql://wrong:wrong@external.invalid/real\nMYSQL_DATABASE=real\n');
++    const env = isolatedDatabaseEnv('blv_logic_fixture', { MYSQL_HOST: '127.0.0.1', MYSQL_PORT: '3313', MYSQL_USER: 'fixture', MYSQL_PASSWORD: 'p@ss:/?' });
++    const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
++      process.loadEnvFile('.env');
++      const u = new URL(process.env.DATABASE_URL);
++      console.log(JSON.stringify([u.hostname, u.port, u.pathname, decodeURIComponent(u.username), decodeURIComponent(u.password)]));
++    `], { cwd: dir, env, encoding: 'utf8' });
++    assert.equal(result.status, 0);
++    assert.deepEqual(JSON.parse(result.stdout), ['127.0.0.1', '3313', '/blv_logic_fixture', 'fixture', 'p@ss:/?']);
++  } finally { rmSync(dir, { recursive: true, force: true }); }
++});
++
++test('the authoritative URL must be local and its database is replaced', () => {
++  assert.throws(() => isolatedDatabaseEnv('blv_logic_fixture', { DATABASE_URL: 'mysql://u:p@external.invalid/real', MYSQL_HOST: '127.0.0.1' }), /non-local/);
++  const env = isolatedDatabaseEnv('blv_logic_fixture', { DATABASE_URL: 'mysql://u:p@localhost:3313/old', MYSQL_DATABASE: 'ignored' });
++  assert.equal(new URL(env.DATABASE_URL).pathname, '/blv_logic_fixture');
++  assert.equal(env.MYSQL_DATABASE, 'blv_logic_fixture');
++});
+--- a/src/lib/poker/call.svelte.js
++++ b/src/lib/poker/call.svelte.js
+@@ -19,9 +19,25 @@
+ };
+ 
+ class Calls {
++  _pendingInvite = null;
++  _cancelledCallId = null;
++  _inviteTimer = null;
++  _expiredInvites = new Set();
++
++  _clearInvite() {
++    clearTimeout(this._inviteTimer);
++    this._inviteTimer = null;
++    this._pendingInvite = null;
++  }
++
+   constructor() {
+     if (browser) poker.setCallHandlers({ state: (m) => this._onState(m), disconnected: () => {
++      this._clearInvite();
+       if (poker.call || poker.incomingCall) this._teardown();
++    }, error: (m) => {
++      if (m.requestType === "call.invite" && this._pendingInvite && (!m.requestId || m.requestId === this._pendingInvite.requestId)) {
++        this._clearInvite(); this._teardown();
++      }
+     } });
+   }
+ 
+@@ -31,9 +47,16 @@
+ 
+   // Start calling a friend (out of game).
+   start(userId, name) {
+-    if (poker.call || poker.incomingCall) return;
++    if (poker.call || poker.incomingCall || this._pendingInvite) return;
++    const requestId = `${Date.now()}-${Math.random()}`;
++    this._pendingInvite = { userId, requestId, cancelled: false };
++    this._inviteTimer = setTimeout(() => {
++      this._expiredInvites.add(requestId);
++      this._clearInvite(); this._teardown();
++      poker.toast = { level: "error", text: "Call request timed out. Try again." };
++    }, 10000);
+     poker.call = { callId: null, state: "calling", peer: { userId, name: name || "Player" }, outgoing: true };
+-    poker.startCall(userId);
++    poker.startCall(userId, requestId);
+   }
+ 
+   accept() {
+@@ -52,7 +75,11 @@
+   }
+ 
+   hangup() {
+-    if (poker.call?.callId) poker.endCall(poker.call.callId);
++    if (this._pendingInvite) this._pendingInvite.cancelled = true;
++    if (poker.call?.callId) {
++      this._cancelledCallId = poker.call.callId;
++      poker.endCall(poker.call.callId);
++    }
+     this._teardown();
+   }
+ 
+@@ -64,22 +91,45 @@
+     const { callId, state, peer, room } = msg;
+     if (state === "ringing") {
+       // Server acknowledged our outgoing invite is now ringing at them.
++      if (this._expiredInvites.delete(msg.requestId)) {
++        this._cancelledCallId = callId; poker.endCall(callId); poker._stopRing(); return;
++      }
++      if (poker.call?.callId === callId) return;
++      const invite = this._pendingInvite;
++      if (invite && (invite.userId !== peer?.userId || (msg.requestId && invite.requestId !== msg.requestId))) { poker._stopRing(); return; }
++      this._clearInvite();
++      if (!invite || invite.cancelled || poker.call?.state !== "calling") {
++        if (invite?.cancelled) { this._cancelledCallId = callId; poker.endCall(callId); }
++        poker._stopRing(); return;
++      }
+       poker.call = { callId, state: "ringing", peer, outgoing: true };
+       return;
+     }
+     if (state === "active") {
++      // Late acknowledgements must never undo a local hang-up or open its mic.
++      if (poker.call?.callId !== callId) {
++        if (callId === this._cancelledCallId) poker.endCall(callId);
++        if (poker.incomingCall?.callId === callId) poker.incomingCall = null;
++        poker._stopRing(); return; // another tab may have accepted; do not end its call
++      }
++      if (poker.call.state === "active") return;
+       poker.call = { callId, state: "active", peer, room };
+       poker.incomingCall = null;
+       voice.join(room); // media plane: existing mesh over the DM's voice room
+       return;
+     }
+     // ended | declined | busy | unavailable
++    this._expiredInvites.delete(msg.requestId);
++    const pendingReply = this._pendingInvite?.userId === peer?.userId && (!msg.requestId || msg.requestId === this._pendingInvite.requestId) && (state === "busy" || state === "unavailable");
++    if (poker.call?.callId !== callId && poker.incomingCall?.callId !== callId && !pendingReply) return;
++    this._clearInvite();
+     this._teardown();
+     poker.toast = { level: "info", text: ENDED_MSG[state] || "Call ended" };
+   }
+ 
+   _teardown() {
+-    voice.leave(); // also cancels an unresolved microphone request
++    poker._stopRing();
++    voice.leaveRoom(poker.call?.room); // also cancels unresolved permission for this call
+     poker.call = null;
+     poker.incomingCall = null;
+   }
+--- a/src/lib/poker/client.svelte.js
++++ b/src/lib/poker/client.svelte.js
+@@ -321,6 +321,7 @@
+         play(msg.level === "error" ? "error" : "notify");
+         break;
+       case S2C.ERROR:
++        this._callHandlers?.error?.(msg);
+         play("error");
+         this.lastError = msg.msg;
+         this.toast = { level: "error", text: msg.msg };
+@@ -473,7 +474,7 @@
+   // -------------------------------------------------- out-of-game voice calls
+ 
+   setCallHandlers(h) { this._callHandlers = h; }
+-  startCall(toUserId) { this.connect(); this._raw(encode(C2S.CALL_INVITE, { toUserId })); }
++  startCall(toUserId, requestId) { this.connect(); this._raw(encode(C2S.CALL_INVITE, { toUserId, requestId })); }
+   acceptCall(callId) { this._stopRing(); this._raw(encode(C2S.CALL_ACCEPT, { callId })); }
+   declineCall(callId) { this._stopRing(); this._raw(encode(C2S.CALL_DECLINE, { callId })); }
+ 
+--- a/src/lib/poker/voice-lifecycle.test.js
++++ b/src/lib/poker/voice-lifecycle.test.js
+@@ -91,7 +91,7 @@
+   const m = media(); let resolve;
+   const pending = new Promise(r => { resolve = r; });
+   const { voice, poker, calls, frames } = setup(() => pending);
+-  poker.call = { callId: 'call', state: 'active' };
++  poker.call = { callId: 'call', state: 'active', room: 'conversation' };
+   const joining = voice.join('conversation'); calls.hangup(); resolve(m.stream); await joining;
+   assert.equal(poker.call, null); assert.equal(voice.active, false);
+   assert.equal(m.track.readyState, 'ended'); assert.equal(joins(frames).length, 0);
+@@ -99,7 +99,7 @@
+ 
+ test('a dropped direct call clears call UI and releases media', async () => {
+   const m = media(), { voice, poker } = setup(() => Promise.resolve(m.stream));
+-  poker.call = { callId: 'call', state: 'active' }; await voice.join('conversation'); poker.ws.onclose();
++  poker.call = { callId: 'call', state: 'active', room: 'conversation' }; await voice.join('conversation'); poker.ws.onclose();
+   assert.equal(poker.call, null); assert.equal(voice.active, false); assert.equal(m.track.readyState, 'ended');
+ });
+ 
+@@ -109,3 +109,102 @@
+   poker._onMessage(encode(S2C.HELLO_OK, { user: null }));
+   assert.equal(voice.active, false); assert.equal(m.track.readyState, 'ended'); assert.equal(joins(frames).length, 0);
+ });
++
++test('accepting a direct call switches away from table media before joining the private room', async () => {
++  const table = media(), dm = media(); let requests = 0;
++  const { voice, poker, calls, frames } = setup(() => Promise.resolve(++requests === 1 ? table.stream : dm.stream));
++  await voice.join('table');
++  poker.incomingCall = { callId: 'call', fromUserId: 'b' }; calls.accept();
++  calls._onState({ callId: 'call', state: 'active', peer: { userId: 'b' }, room: 'dm' });
++  await new Promise(setImmediate);
++  assert.equal(table.track.readyState, 'ended');
++  assert.equal(voice._tableId, 'dm');
++  assert.deepEqual(joins(frames).map(f => f.tableId), ['table', 'dm']); voice.leave();
++});
++
++test('hangup before invite acknowledgement cannot revive the call or microphone', async () => {
++  let requests = 0;
++  const { poker, calls, frames } = setup(() => { requests++; return Promise.resolve(media().stream); });
++  calls.start('b', 'Beta'); calls.hangup();
++  poker._onMessage(encode(S2C.CALL_STATE, { callId: 'late', state: 'ringing', peer: { userId: 'b' } }));
++  poker._onMessage(encode(S2C.CALL_STATE, { callId: 'late', state: 'active', peer: { userId: 'b' }, room: 'dm' }));
++  await Promise.resolve();
++  assert.equal(poker.call, null);
++  assert.equal(requests, 0);
++  assert.ok(frames.some(f => f.t === C2S.CALL_END && f.callId === 'late'));
++});
++
++test('room cleanup cancels pending permission without stopping another room', async () => {
++  let resolve; const m = media();
++  const { voice, frames } = setup(() => new Promise(r => { resolve = r; }));
++  const joining = voice.join('old'); voice.leaveRoom('other');
++  assert.equal(voice._joining, true);
++  voice.leaveRoom('old'); resolve(m.stream); await joining;
++  assert.equal(m.track.readyState, 'ended'); assert.equal(joins(frames).length, 0);
++});
++
++test('identity loss cancels pending permission before a late stream resolves', async () => {
++  let resolve; const m = media();
++  const { voice, poker, frames } = setup(() => new Promise(r => { resolve = r; }));
++  const joining = voice.join('table'); poker.ws.onclose();
++  poker._onMessage(encode(S2C.HELLO_OK, { user: null }));
++  resolve(m.stream); await joining;
++  assert.equal(voice.active, false); assert.equal(m.track.readyState, 'ended');
++  assert.equal(joins(frames).length, 0);
++});
++
++test('disconnect stops the ringtone and clears the incoming prompt', () => {
++  const { poker } = setup(() => Promise.resolve(media().stream)); let stopped = 0;
++  poker.incomingCall = { callId: 'call' }; poker._ring = { stop() { stopped++; } };
++  poker.ws.onclose();
++  assert.equal(poker.incomingCall, null); assert.equal(stopped, 1);
++});
++
++test('a passive sibling tab neither joins nor ends a call initiated or accepted elsewhere', async () => {
++  let requests = 0;
++  const { poker, calls, frames } = setup(() => { requests++; return Promise.resolve(media().stream); });
++  calls._onState({ callId: 'other-tab', state: 'ringing', peer: { userId: 'b' } });
++  poker.incomingCall = { callId: 'other-tab' };
++  calls._onState({ callId: 'other-tab', state: 'active', peer: { userId: 'b' }, room: 'dm' });
++  await new Promise(setImmediate);
++  assert.equal(poker.call, null); assert.equal(poker.incomingCall, null); assert.equal(requests, 0);
++  assert.equal(frames.filter(f => f.t === C2S.CALL_END).length, 0);
++});
++
++test('an old ended acknowledgement cannot tear down a newer pending call', () => {
++  const { poker, calls } = setup(() => Promise.resolve(media().stream));
++  calls.start('b', 'Beta');
++  calls._onState({ callId: 'old', state: 'ended', peer: { userId: 'b' } });
++  assert.equal(poker.call.state, 'calling');
++  calls._onState({ callId: 'new', state: 'busy', peer: { userId: 'b' } });
++  assert.equal(poker.call, null);
++});
++
++test('a rejected invite releases the request so another friend can be called', () => {
++  const { poker, calls, frames } = setup(() => Promise.resolve(media().stream));
++  calls.start('b', 'Beta');
++  poker._onMessage(encode(S2C.ERROR, { requestType: C2S.CALL_INVITE, msg: 'You can only call friends.' }));
++  calls.hangup(); calls.start('c', 'Gamma');
++  assert.equal(poker.call.peer.userId, 'c');
++  assert.equal(frames.filter(f => f.t === C2S.CALL_INVITE).length, 2);
++});
++
++test('unacknowledged invites expire and transport loss permits retry', () => {
++  const { poker, calls, timers } = setup(() => Promise.resolve(media().stream));
++  calls.start('b', 'Beta'); calls.hangup();
++  timers.get(calls._inviteTimer).fn();
++  calls.start('c', 'Gamma'); assert.equal(poker.call.peer.userId, 'c');
++  poker.ws.onclose();
++  calls.start('d', 'Delta'); assert.equal(poker.call.peer.userId, 'd');
++});
++
++test('a late acknowledgement after timeout ends the orphan without harming a newer invite', () => {
++  const { poker, calls, frames, timers } = setup(() => Promise.resolve(media().stream));
++  calls.start('b', 'Beta'); const requestId = calls._pendingInvite.requestId;
++  timers.get(calls._inviteTimer).fn(); calls.start('c', 'Gamma');
++  calls._onState({ callId: 'expired', requestId, state: 'ringing', peer: { userId: 'b' } });
++  calls._onState({ callId: 'expired', requestId, state: 'active', peer: { userId: 'b' }, room: 'old-dm' });
++  assert.equal(poker.call.peer.userId, 'c');
++  assert.ok(frames.some(f => f.t === C2S.CALL_END && f.callId === 'expired'));
++  assert.equal(joins(frames).length, 0);
++});
+--- a/src/lib/poker/voice.svelte.js
++++ b/src/lib/poker/voice.svelte.js
+@@ -48,6 +48,7 @@
+   _ice = FALLBACK_ICE;
+   _myId = null;
+   _joining = false;
++  _pendingRoom = null;
+   _joinGeneration = 0;
+   _needsRejoin = false;
+ 
+@@ -64,7 +65,11 @@
+   }
+ 
+   async join(tableId) {
+-    if (!browser || this.active || this._joining) return;
++    if (!browser) return;
++    if (this.active || this._joining) {
++      if (this._tableId === tableId || this._pendingRoom === tableId) return;
++      this.leave();
++    }
+     this._myId = poker.me?.id;
+     if (!this._myId) { this.error = "Sign in to use voice."; return; }
+     if (!navigator.mediaDevices?.getUserMedia) {
+@@ -75,7 +80,9 @@
+       return;
+     }
+     const generation = ++this._joinGeneration;
++    const userId = this._myId;
+     this._joining = true;
++    this._pendingRoom = tableId;
+     let stream;
+     try {
+       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+@@ -83,9 +90,11 @@
+       if (generation === this._joinGeneration) this.error = micErrorText(e);
+       return;
+     } finally {
+-      if (generation === this._joinGeneration) this._joining = false;
+-    }
+-    if (generation !== this._joinGeneration) { for (const track of stream.getTracks()) track.stop(); return; }
++      if (generation === this._joinGeneration) { this._joining = false; this._pendingRoom = null; }
++    }
++    if (generation !== this._joinGeneration || poker.me?.id !== userId) {
++      for (const track of stream.getTracks()) track.stop(); return;
++    }
+     this._localStream = stream;
+     this.error = null;
+     this._tableId = tableId;
+@@ -100,6 +109,7 @@
+     // Invalidate it even before active becomes true, then stop any late stream.
+     this._joinGeneration++;
+     this._joining = false;
++    this._pendingRoom = null;
+     this._needsRejoin = false;
+     if (this._tableId) poker.voiceLeave(this._tableId);
+     for (const id of [...this._meta.keys()]) this._closePeer(id);
+@@ -112,6 +122,10 @@
+     this._tableId = null;
+   }
+ 
++  leaveRoom(room) {
++    if (room && (this._tableId === room || this._pendingRoom === room)) this.leave();
++  }
++
+   toggleMute() {
+     if (!this._localStream) return;
+     this.muted = !this.muted;
+@@ -127,8 +141,8 @@
+   }
+ 
+   _onTransportRestored(tableId = null) {
++    if ((this.active || this._joining) && poker.me?.id !== this._myId) { this.leave(); return; }
+     if (!this.active || !this._needsRejoin) return;
+-    if (!poker.me?.id || poker.me.id !== this._myId) { this.leave(); return; }
+     // Table voice must wait for the new socket's watch acknowledgement.
+     // Conversation voice needs only its existing membership authorization.
+     if (poker.isWatching(this._tableId) && tableId !== this._tableId) return;
+--- a/src/lib/server/poker/hub.js
++++ b/src/lib/server/poker/hub.js
+@@ -1395,6 +1395,7 @@
+     const peerId = userId === call.from ? call.to : call.from;
+     const frame = encode(S2C.CALL_STATE, {
+       callId: call.id,
++      requestId: call.requestId,
+       state,
+       peer: { userId: peerId, name: call.names?.[peerId] || "Player" },
+       ...extra,
+@@ -1414,13 +1415,15 @@
+   }
+ 
+   async callInvite(conn, msg) {
+-    if (!conn.user) return this._err(conn, "Sign in to call.", "AUTH");
++    const requestId = typeof msg.requestId === "string" ? msg.requestId.slice(0, 100) : undefined;
++    const reject = (text, code) => conn.send(encode(S2C.ERROR, { msg: text, code, requestType: C2S.CALL_INVITE, requestId }));
++    if (!conn.user) return reject("Sign in to call.", "AUTH");
+     const toId = msg.toUserId;
+-    if (!toId || toId === conn.user.id) return;
+-    if (!(await areFriends(conn.user.id, toId))) return this._err(conn, "You can only call friends.");
++    if (!toId || toId === conn.user.id) return reject("Choose a friend to call.");
++    if (!(await areFriends(conn.user.id, toId))) return reject("You can only call friends.");
+     // One call at a time per party.
+-    if (this._callFor(conn.user.id)) return this._err(conn, "You're already in a call.");
+-    const call = { id: "call-" + randomBytes(8).toString("hex"), from: conn.user.id, to: toId, state: "ringing", names: {} };
++    if (this._callFor(conn.user.id)) return reject("You're already in a call.");
++    const call = { id: "call-" + randomBytes(8).toString("hex"), requestId, from: conn.user.id, to: toId, state: "ringing", names: {} };
+     const info = await this._usersInfo([conn.user.id, toId]);
+     call.names[conn.user.id] = info.get(conn.user.id)?.name || "Player";
+     call.names[toId] = info.get(toId)?.name || "Player";
+--- a/src/lib/server/replay-build.js
++++ b/src/lib/server/replay-build.js
+@@ -22,7 +22,10 @@
+ const ARCHIVE_TIMEOUT_MS = 2500;
+ 
+ async function loadDocument(row) {
+-  if (row.replay_json) return { doc: JSON.parse(row.replay_json), archived: false, offline: false };
++  if (row.replay_json) {
++    try { return { doc: JSON.parse(row.replay_json), archived: false, offline: false }; }
++    catch { /* damaged local document — try the archive, then the saved summary */ }
++  }
+   if (row.archive_ref && ARCHIVE_URL) {
+     const ctrl = new AbortController();
+     const timer = setTimeout(() => ctrl.abort(), ARCHIVE_TIMEOUT_MS);
+--- /dev/null
++++ b/src/lib/server/replay-build.test.js
+@@ -0,0 +1,24 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { buildReplay } from './replay-build.js';
++
++const row = () => ({ id: 'replay', mode: 'poker', players: [], ended_at: Date.now(),
++  replay_json: '{truncated', final_json: JSON.stringify({ pot: 20, winners: [0] }) });
++
++test('a damaged replay document preserves its final summary without exposing raw data', async () => {
++  const result = await buildReplay(row(), { id: 'owner', isAdmin: true });
++  assert.deepEqual(result.final, { pot: 20, winners: [0] });
++  assert.equal(result.steps, null);
++  assert.equal(result.privates, null);
++  assert.equal('replay_json' in result, false);
++});
++
++test('replay access is checked before decoding a damaged document', async () => {
++  assert.equal(await buildReplay(row(), null), null);
++});
++
++test('damaged replay and summary documents degrade to unavailable playback', async () => {
++  const result = await buildReplay({ ...row(), final_json: '{broken' }, { isAdmin: true });
++  assert.equal(result.final, null);
++  assert.equal(result.steps, null);
++});
+--- a/src/routes/social/+page.svelte
++++ b/src/routes/social/+page.svelte
+@@ -47,7 +47,7 @@
+     poker.loadConvs();
+     const to = $page.url.searchParams.get("to");
+     if (to) { poker.openDmWith(to); mobileThread = true; }
+-    return () => poker.closeConv();
++    return () => { calls.hangup(); poker.closeConv(); };
+   });
+ 
+   // Autoscroll the thread to the newest message.
+@@ -84,7 +84,10 @@
+   let renameVal = $state("");
+   $effect(() => { openId; groupPanel = false; }); // close the panel when switching chats
+   // Leave any active call when switching conversations or leaving the page.
+-  $effect(() => { openId; return () => { if (voice.active) voice.leave(); }; });
++  $effect(() => {
++    const id = openId;
++    return () => { if (id && poker.call?.room === id) calls.hangup(); else voice.leaveRoom(id); };
++  });
+   function togglePick(id) { const s = new Set(groupPick); s.has(id) ? s.delete(id) : s.add(id); groupPick = s; }
+   function makeGroup() {
+     if (!groupTitle.trim() || groupPick.size === 0) return;
+--- a/src/routes/table/[id]/+page.svelte
++++ b/src/routes/table/[id]/+page.svelte
+@@ -187,6 +187,7 @@
+   // settles and cashes out the committed chips.
+   const leavingTables = new Set();
+   function leavePageTable(id) {
++    voice.leaveRoom(id);
+     if (leavingTables.has(id)) return;
+     leavingTables.add(id);
+     poker.leaveTable(id);
+@@ -228,7 +229,6 @@
+     window.addEventListener("pageshow", onPageShow);
+   });
+   onDestroy(() => {
+-    voice.leave(); // drop out of voice when leaving the table page
+     if (typeof window !== "undefined") {
+       window.removeEventListener("chips", onChips);
+       window.removeEventListener("pagehide", onPageHide);

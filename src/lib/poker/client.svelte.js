@@ -317,6 +317,7 @@ class PokerClient {
         play(msg.level === "error" ? "error" : "notify");
         break;
       case S2C.ERROR:
+        this._callHandlers?.error?.(msg);
         play("error");
         this.lastError = msg.msg;
         this.toast = { level: "error", text: msg.msg };
@@ -468,7 +469,7 @@ class PokerClient {
   // -------------------------------------------------- out-of-game voice calls
 
   setCallHandlers(h) { this._callHandlers = h; }
-  startCall(toUserId) { this.connect(); this._raw(encode(C2S.CALL_INVITE, { toUserId })); }
+  startCall(toUserId, requestId) { this.connect(); this._raw(encode(C2S.CALL_INVITE, { toUserId, requestId })); }
   acceptCall(callId) { this._stopRing(); this._raw(encode(C2S.CALL_ACCEPT, { callId })); }
   declineCall(callId) { this._stopRing(); this._raw(encode(C2S.CALL_DECLINE, { callId })); }
 

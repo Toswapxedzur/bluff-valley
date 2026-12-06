@@ -48,6 +48,7 @@ class Voice {
   _ice = FALLBACK_ICE;
   _myId = null;
   _joining = false;
+  _pendingRoom = null;
   _joinGeneration = 0;
   _needsRejoin = false;
 
@@ -64,7 +65,11 @@ class Voice {
   }
 
   async join(tableId) {
-    if (!browser || this.active || this._joining) return;
+    if (!browser) return;
+    if (this.active || this._joining) {
+      if (this._tableId === tableId || this._pendingRoom === tableId) return;
+      this.leave();
+    }
     this._myId = poker.me?.id;
     if (!this._myId) { this.error = "Sign in to use voice."; return; }
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -75,7 +80,9 @@ class Voice {
       return;
     }
     const generation = ++this._joinGeneration;
+    const userId = this._myId;
     this._joining = true;
+    this._pendingRoom = tableId;
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
@@ -83,9 +90,11 @@ class Voice {
       if (generation === this._joinGeneration) this.error = micErrorText(e);
       return;
     } finally {
-      if (generation === this._joinGeneration) this._joining = false;
+      if (generation === this._joinGeneration) { this._joining = false; this._pendingRoom = null; }
     }
-    if (generation !== this._joinGeneration) { for (const track of stream.getTracks()) track.stop(); return; }
+    if (generation !== this._joinGeneration || poker.me?.id !== userId) {
+      for (const track of stream.getTracks()) track.stop(); return;
+    }
     this._localStream = stream;
     this.error = null;
     this._tableId = tableId;
@@ -100,6 +109,7 @@ class Voice {
     // Invalidate it even before active becomes true, then stop any late stream.
     this._joinGeneration++;
     this._joining = false;
+    this._pendingRoom = null;
     this._needsRejoin = false;
     if (this._tableId) poker.voiceLeave(this._tableId);
     for (const id of [...this._meta.keys()]) this._closePeer(id);
@@ -110,6 +120,10 @@ class Voice {
     this.muted = false;
     this.peers = {};
     this._tableId = null;
+  }
+
+  leaveRoom(room) {
+    if (room && (this._tableId === room || this._pendingRoom === room)) this.leave();
   }
 
   toggleMute() {
@@ -127,8 +141,8 @@ class Voice {
   }
 
   _onTransportRestored(tableId = null) {
+    if ((this.active || this._joining) && poker.me?.id !== this._myId) { this.leave(); return; }
     if (!this.active || !this._needsRejoin) return;
-    if (!poker.me?.id || poker.me.id !== this._myId) { this.leave(); return; }
     // Table voice must wait for the new socket's watch acknowledgement.
     // Conversation voice needs only its existing membership authorization.
     if (poker.isWatching(this._tableId) && tableId !== this._tableId) return;

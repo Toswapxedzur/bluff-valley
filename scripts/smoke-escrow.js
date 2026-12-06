@@ -109,5 +109,4 @@ try {
   await execute("DELETE FROM poker_escrow WHERE user_id = ?", [U]).catch(() => {});
   for (const id of cleanupIds) await execute("DELETE FROM user WHERE id = ?", [id]).catch(() => {});
   await closePool();
-  process.exit(0);
 }

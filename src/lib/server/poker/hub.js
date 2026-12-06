@@ -1386,6 +1386,7 @@ export class PokerHub {
     const peerId = userId === call.from ? call.to : call.from;
     const frame = encode(S2C.CALL_STATE, {
       callId: call.id,
+      requestId: call.requestId,
       state,
       peer: { userId: peerId, name: call.names?.[peerId] || "Player" },
       ...extra,
@@ -1405,13 +1406,15 @@ export class PokerHub {
   }
 
   async callInvite(conn, msg) {
-    if (!conn.user) return this._err(conn, "Sign in to call.", "AUTH");
+    const requestId = typeof msg.requestId === "string" ? msg.requestId.slice(0, 100) : undefined;
+    const reject = (text, code) => conn.send(encode(S2C.ERROR, { msg: text, code, requestType: C2S.CALL_INVITE, requestId }));
+    if (!conn.user) return reject("Sign in to call.", "AUTH");
     const toId = msg.toUserId;
-    if (!toId || toId === conn.user.id) return;
-    if (!(await areFriends(conn.user.id, toId))) return this._err(conn, "You can only call friends.");
+    if (!toId || toId === conn.user.id) return reject("Choose a friend to call.");
+    if (!(await areFriends(conn.user.id, toId))) return reject("You can only call friends.");
     // One call at a time per party.
-    if (this._callFor(conn.user.id)) return this._err(conn, "You're already in a call.");
-    const call = { id: "call-" + randomBytes(8).toString("hex"), from: conn.user.id, to: toId, state: "ringing", names: {} };
+    if (this._callFor(conn.user.id)) return reject("You're already in a call.");
+    const call = { id: "call-" + randomBytes(8).toString("hex"), requestId, from: conn.user.id, to: toId, state: "ringing", names: {} };
     const info = await this._usersInfo([conn.user.id, toId]);
     call.names[conn.user.id] = info.get(conn.user.id)?.name || "Player";
     call.names[toId] = info.get(toId)?.name || "Player";
