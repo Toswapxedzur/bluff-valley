@@ -1,6 +1,8 @@
 # Scoped proposal packages
 
-`table-glyphs-proposal-20261206.patch` contains only Design 1's text-to-glyph prototype deltas, layered on the inherited Mini2 source snapshot. It includes two independently originated glyph candidates, shared buttons, preserved original hover/focus labels and accessibility names, normal table/voice/chat wiring, and a local comparison route at `/design/table-glyphs`.
+Current proposal: `table-line-glyphs-proposal-20261206.patch`. The owner rejected both earlier candidates and requested simple glyphs consisting of lines. This replacement contains uniform rounded line geometry, only the line set in the generated runtime, and a single local preview. It preserves the original labels/tooltips, accessible names, visible bot costs and normal handlers. Source-matching dark/light previews and a fresh independent visual review passed. Earlier Filled/Objects source remains historical; it is not active or approved. The replacement patch is complete against the same pre-task baseline; do not stack it on top of the old proposal patch.
+
+Superseded: `table-glyphs-proposal-20261206.patch` contains the earlier Filled/Objects exploratory deltas, layered on the inherited Mini2 source snapshot. Both glyph directions were rejected. It is retained as proposal history only.
 
 The owner requested shared table controls first: Stand, Sit out/Sit back, Rebuy, bots, voice and chat. Multicolor is permitted for these glyphs, overriding the older two-tone restriction for this proposal. The owner has not selected a candidate or approved integration/restoring archived modes. Keep bot stake values visible. Existing focus, translations and touch labels remain.
 
