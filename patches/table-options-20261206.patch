@@ -1,0 +1,656 @@
+--- a/scripts/smoke-launch-logic.js
++++ b/scripts/smoke-launch-logic.js
+@@ -3,6 +3,9 @@
+ import { readFileSync } from 'node:fs';
+ import { randomBytes } from 'node:crypto';
+ import http from 'node:http';
++import { homedir } from 'node:os';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
+ import { spawn } from 'node:child_process';
+ import { once } from 'node:events';
+ import assert from 'node:assert/strict';
+@@ -129,9 +132,9 @@
+   const bank = await import('../src/lib/server/poker/bank.js');
+   for(const id of ['pc','pd']) await db.execute("INSERT INTO user (id,email,created_at,chips) VALUES (?,?,?,1000)", [id,id+'@private.test',sprintAt]);
+   await db.execute("INSERT INTO poker_table (id,name,small_blind,big_blind,min_buyin,max_buyin,created_at) VALUES ('smoke-poker','Smoke',5,10,40,400,?)", [sprintAt]);
+-  const timers=[], persisted=[];
++  const timers=[];
+   const cashTable = new LiveTable({ id:'smoke-poker',name:'Smoke',small_blind:5,big_blind:10,min_buyin:40,max_buyin:400 }, null, {
+-    wallet:bank,store:{async nextHandNo(){return 1;},async persistHand(h){persisted.push(h);}},autoStart:false,rng:()=>0.5,
++    wallet:bank,store:await import('../src/lib/server/poker/store.js'),autoStart:false,rng:()=>0.5,
+     setTimer(fn,ms){const t={fn,ms};timers.push(t);return t;},clearTimer(){}
+   });
+   const cashConns=[conn('pc'),conn('pd')];
+@@ -139,14 +142,15 @@
+   await cashTable.beginHand();
+   await db.query("CREATE TRIGGER fail_escrow_update BEFORE UPDATE ON poker_escrow FOR EACH ROW BEGIN IF NEW.table_id = 'smoke-poker' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'test escrow failure'; END IF; END");
+   await cashTable.act(cashConns[cashTable.hand.toActSeat],{type:'fold'});
+-  const finalBalances=cashConns.map(c=>800+cashTable.seatForUser(c.user.id).stack);
++  const finalBalances=cashConns.map((c,seat)=>800+cashTable.hand.players.find(p=>p.seat===seat).stack);
+   for(const c of cashConns)await cashTable.stand(c);
+-  assert.equal(cashTable.seats.size,2);assert.equal(persisted.length,0);
++  assert.equal(cashTable.seats.size,0);assert.equal(cashTable.departingSeats.size,2);assert.equal((await db.query("SELECT id FROM poker_hand WHERE table_id = 'smoke-poker'")).length,0);
+   assert.equal(await wallet.getBalance('pc'),800);assert.equal(await wallet.getBalance('pd'),800);
+   await db.query('DROP TRIGGER fail_escrow_update');
+   await timers.findLast(t=>t.ms===2000).fn();
+   assert.deepEqual(await Promise.all(['pc','pd'].map(wallet.getBalance)),finalBalances);
+-  assert.equal(cashTable.seats.size,0);assert.equal(persisted.length,1);
++  assert.equal(cashTable.seats.size,0);assert.equal(cashTable.departingSeats.size,0);assert.equal((await db.query("SELECT id FROM poker_hand WHERE table_id = 'smoke-poker'")).length,1);
++  assert.equal((await db.query("SELECT id FROM match_replay WHERE table_id = 'smoke-poker'")).length,1);
+   assert.equal((await db.query("SELECT * FROM poker_escrow WHERE table_id = 'smoke-poker'")).length,0);
+   console.log('PASS: real poker escrow failure blocks cash-out, then settles and pays the correct split');
+ 
+@@ -240,7 +244,7 @@
+     const previewPort = process.argv.includes('--http') ? portProbe.address().port : 4097;
+     await new Promise(resolve => portProbe.close(resolve));
+     const previewUrl = `http://127.0.0.1:${previewPort}`;
+-    preview = spawn('/Users/fengyue.john.zhu/Desktop/agentic/tooling/bin/project-preview', ['casin', 'bv-built', '--port', String(previewPort)], { detached: true, stdio: 'inherit', env: { ...process.env, HOST: '127.0.0.1', ORIGIN: previewUrl } });
++    preview = spawn(resolve(homedir(), 'Desktop/agentic/tooling/bin/project-preview'), ['casin', 'bv-built', '--project-root', resolve(dirname(fileURLToPath(import.meta.url)), '../..'), '--port', String(previewPort)], { detached: true, stdio: 'inherit', env: { ...process.env, HOST: '127.0.0.1', ORIGIN: previewUrl } });
+     if (process.argv.includes('--http')) {
+       let response;
+       for (let attempt=0; attempt<60; attempt++) {
+@@ -253,11 +257,11 @@
+       assert.ok(page.includes('Last round'));assert.ok(page.includes('Player'));
+       assert.equal(page.includes('private.test'),false);
+       assert.equal(page.includes('peak_wealth'),false);
+-      assert.equal((await db.query("SELECT meta_value FROM meta WHERE meta_key = 'schema_version'"))[0].meta_value,'31');
++      assert.equal((await db.query("SELECT meta_value FROM meta WHERE meta_key = 'schema_version'"))[0].meta_value,'32');
+       assert.equal((await db.query('SELECT status FROM sprint_round WHERE id = ?', [bootProof]))[0].status,'canceled');
+       assert.equal((await db.query('SELECT * FROM sprint_entry WHERE round_id = ?', [bootProof])).length,0);
+       assert.equal(await wallet.getBalance('sc'),bootBalance);
+-      console.log('PASS: built server upgrades v30 to v31, refunds interrupted Sprint on boot, and public Sprint HTML/data omit private identity/wealth');
++      console.log('PASS: built server upgrades v30 to v32, refunds interrupted Sprint on boot, and public Sprint HTML/data omit private identity/wealth');
+     } else {
+       console.log(`Isolated preview: ${previewUrl} (Ctrl-C stops it and removes its test database)`);
+       await new Promise(resolve => { process.once('SIGINT', resolve); process.once('SIGTERM', resolve); preview.once('exit', resolve); });
+--- /dev/null
++++ b/src/lib/poker/table-options.js
+@@ -0,0 +1,3 @@
++// Shared choices for table creation and the authoritative decision clock.
++export const ACTION_CLOCK_MS = [15_000, 25_000, 45_000];
++export const DEFAULT_ACTION_CLOCK_MS = 25_000;
+--- a/src/lib/poker/games.js
++++ b/src/lib/poker/games.js
+@@ -30,6 +30,8 @@
+ 
+ /** The lobby's tabs, in order: { key (the mode), label, tab (short label) }. */
+ export const LOBBY_MODES = CATALOG.map((g) => ({ key: g.mode, label: g.mode === "poker" ? "Poker" : g.label, tab: g.tab }));
++// Keep the table creator aligned with the lobby's currently offered games.
++export const TABLE_GAME_MODES = LOBBY_MODES.filter((g) => ["poker", "big-two", "blackjack"].includes(g.key));
+ 
+ /** Vs-the-house games (they run on GameTable with a banker). */
+ export const BANKED_GAMES = CATALOG.filter((g) => g.layout === "banked" || g.layout === "bet").map((g) => g.key);
+--- a/src/lib/poker/components/NewTableModal.svelte
++++ b/src/lib/poker/components/NewTableModal.svelte
+@@ -14,17 +14,20 @@
+   // VARIANT (for poker) is chosen here. A blackjack creator either banks (deep
+   // bankroll, up to their whole wallet) or plays while a wealthy bot banks.
+ 
+-  import { variantLabel, isShedding as isSheddingFn } from "$lib/poker/games.js";
++  import { TABLE_GAME_MODES, isShedding as isSheddingFn } from "$lib/poker/games.js";
++  import { ACTION_CLOCK_MS, DEFAULT_ACTION_CLOCK_MS } from "$lib/poker/table-options.js";
+   import { fade, scale } from "svelte/transition";
+   import { d, DUR } from "$lib/motion.js";
+   import Checkbox from "$lib/components/Checkbox.svelte";
+ 
+   let { walletChips = 0, mode = "poker", onCreate = () => {}, onCancel = () => {} } = $props();
+ 
+-  const isBanked = $derived(mode !== "poker");           // any GameTable game (vs-house or shedding)
+-  const isShedding = $derived(isSheddingFn(mode));        // player-vs-player card play, no house
+-  const isBlackjackMode = $derived(mode === "blackjack"); // only blackjack has rule knobs
+-  const modeLabel = $derived(isBanked ? tr(`variant.${mode}`) : "");
++  let chosenMode = $state(null);
++  const currentMode = $derived(chosenMode ?? mode);
++  const isBanked = $derived(currentMode !== "poker");
++  const isShedding = $derived(isSheddingFn(currentMode));
++  const isBlackjackMode = $derived(currentMode === "blackjack");
++  const modeLabel = $derived(isBanked ? tr(`variant.${currentMode}`) : "");
+ 
+   const PRESETS = [
+     { sb: 1, bb: 2 },
+@@ -40,8 +43,13 @@
+   let variant = $state("holdem");
+   let maxSeats = $state(6);
+   let beBanker = $state(false);
++  const banking = $derived(isBanked && !isShedding && beBanker);
+   let straddle = $state(false);
+   let runItTwice = $state(false);
++  let ante = $state(0);
++  let actionTimeoutMs = $state(DEFAULT_ACTION_CLOCK_MS);
++  let minBuyinUnits = $state(20);
++  let maxBuyinUnits = $state(100);
+   let buyin = $state(0);
+   // Straddle + run-it-twice: Hold'em table options.
+   const showFlopOpts = $derived(!isBanked);
+@@ -64,23 +72,26 @@
+ 
+   // The staking unit: big blind for poker, minimum bet for blackjack.
+   const unit = $derived(isBanked ? smallBlind : bigBlind);
+-  const rangeMin = $derived(20 * unit); // table's player buy-in floor
+-  const rangeMax = $derived(100 * unit); // table's player buy-in ceiling
++  const validLimits = $derived(Number.isSafeInteger(minBuyinUnits) && minBuyinUnits >= 1 && minBuyinUnits <= 1000 && Number.isSafeInteger(maxBuyinUnits) && maxBuyinUnits >= minBuyinUnits && maxBuyinUnits <= 1000);
++  const rangeMin = $derived((validLimits ? minBuyinUnits : 20) * unit);
++  const rangeMax = $derived((validLimits ? maxBuyinUnits : 100) * unit);
++  const validAnte = $derived(isBanked || (Number.isSafeInteger(ante) && ante >= 0 && ante <= bigBlind));
++  const canCreate = $derived(canAfford && validLimits && validAnte && [unit, rangeMin, rangeMax, buyinCeil].every(Number.isSafeInteger));
+ 
+   const wallet = $derived(walletChips ?? 0);
+   // The creator's own ceiling — a blackjack banker may bank up to their wallet.
+   const buyinCeil = $derived(
+-    isBanked && beBanker ? wallet : Math.min(rangeMax, wallet)
++    banking ? wallet : Math.min(rangeMax, wallet)
+   );
+   const canAfford = $derived(wallet >= rangeMin);
+-  const seatChoices = $derived(mode === "big-two" ? [2, 3, 4] : isBanked ? [2, 4, 6] : [2, 6, 9]);
++  const seatChoices = $derived(currentMode === "big-two" ? [2, 3, 4] : isBanked ? [2, 4, 6] : [2, 6, 9]);
+ 
+   // Choose the initial default once; later bounds changes preserve or clamp it.
+   $effect(() => {
+     const lo = rangeMin;
+     const hi = Math.max(rangeMin, buyinCeil);
+     if (buyin === 0) {
+-      buyin = canAfford ? (isBanked && beBanker ? Math.min(hi, Math.max(lo, rangeMax * 2)) : hi) : lo;
++      buyin = canAfford ? (banking ? Math.min(hi, Math.max(lo, rangeMax * 2)) : hi) : lo;
+     } else if (buyin < lo || buyin > hi) {
+       buyin = Math.max(lo, Math.min(hi, buyin));
+     }
+@@ -90,19 +101,19 @@
+   $effect(() => { if (!seatChoices.includes(maxSeats)) maxSeats = seatChoices[1] ?? seatChoices[0]; });
+ 
+   function create() {
+-    if (!canAfford) return;
++    if (!canCreate) return;
+     const trimmed = name.trim().slice(0, 40);
+     if (isBanked) {
+       const minBet = smallBlind;
+-      const minBuyin = 20 * minBet;
+-      const maxBuyin = 100 * minBet;
+-      const amount = beBanker
++      const minBuyin = rangeMin;
++      const maxBuyin = rangeMax;
++      const amount = banking
+         ? Math.max(minBuyin, Math.min(wallet, Math.round(buyin)))
+         : Math.max(minBuyin, Math.min(maxBuyin, wallet, Math.round(buyin)));
+       onCreate({
+         ...(trimmed ? { name: trimmed } : {}),
+-        variant: mode,
+-        beBanker,
++        variant: currentMode,
++        beBanker: !isShedding && beBanker,
+         ...(isBlackjackMode
+           ? { blackjackPays: bjPays, decks: bjDecks, dealerHitsSoft17: bjSoft17, surrender: bjSurrender, peek: bjPeek }
+           : {}),
+@@ -116,8 +127,8 @@
+     }
+     const sb = smallBlind;
+     const bb = Math.max(sb, bigBlind);
+-    const minBuyin = 20 * bb;
+-    const maxBuyin = 100 * bb;
++    const minBuyin = rangeMin;
++    const maxBuyin = rangeMax;
+     const amount = Math.max(minBuyin, Math.min(maxBuyin, wallet, Math.round(buyin)));
+     onCreate({
+       ...(trimmed ? { name: trimmed } : {}),
+@@ -128,6 +139,8 @@
+       minBuyin,
+       maxBuyin,
+       buyin: amount,
++      ante,
++      actionTimeoutMs,
+       straddle: showFlopOpts && straddle,
+       runItTwice: showFlopOpts && runItTwice
+     });
+@@ -192,6 +205,15 @@
+       <input id="new-table-name" class="name-input" type="text" placeholder={lc("My table")} maxlength="40" bind:value={name} />
+ 
+       <div class="control-row">
++        <span id="new-table-game">{lc("Game")}</span>
++        <div class="choices" role="group" aria-labelledby="new-table-game">
++          {#each TABLE_GAME_MODES as game}
++            <button type="button" class="choice" class:selected={currentMode === game.key} aria-pressed={currentMode === game.key} onclick={() => { chosenMode = game.key; activeHelp = null; }}>{tr(`game.${game.key}`)}</button>
++          {/each}
++        </div>
++      </div>
++
++      <div class="control-row">
+         <span id="new-table-stakes">{lc(isShedding ? "Ante" : isBanked ? "Min bet" : "Stakes")}</span>
+         <div class="choices" role="group" aria-labelledby="new-table-stakes">
+           {#each PRESETS as p, i}
+@@ -226,26 +248,37 @@
+       {/if}
+       <div class="buyin">
+         <div class="buyin-head">
+-          <label for="new-table-buyin">{lc(isBanked && beBanker ? "Bankroll" : "Buy-in")}</label>
++          <label for="new-table-buyin">{lc(banking ? "Bankroll" : "Buy-in")}</label>
+           {#if canAfford}
+             <input id="new-table-buyin" class="buyin-input" type="text" inputmode="numeric" aria-describedby="new-table-bounds" value={amountText} onfocus={() => (editingAmount = true)} oninput={(event) => (amountText = event.currentTarget.value)} onblur={commitAmount} />
+           {/if}
+         </div>
+         {#if canAfford}
+-          <Slider min={rangeMin} max={Math.max(rangeMin, buyinCeil)} step={1} bind:value={buyin} ariaLabel={lc(isBanked && beBanker ? "Bankroll" : "Buy-in")} />
++          <Slider min={rangeMin} max={Math.max(rangeMin, buyinCeil)} step={1} bind:value={buyin} ariaLabel={lc(banking ? "Bankroll" : "Buy-in")} />
+           <div class="bounds" id="new-table-bounds"><span>{tr("newTable.minimum", { amount: rangeMin.toLocaleString() })}</span><span>{tr("newTable.maximum", { amount: buyinCeil.toLocaleString() })}</span></div>
+         {:else}
+           <p class="short" role="status">{tr("newTable.needChips", { amount: rangeMin.toLocaleString() })} <a href="/quests">{lc("Get your daily bonus.")}</a></p>
+         {/if}
+       </div>
+-      {#if showFlopOpts || isBlackjackMode}
+         <details class="table-rules">
+           <summary>{lc("Table rules")} <svg aria-hidden="true" viewBox="0 0 12 12"><path d="m4 2 4 4-4 4" /></svg></summary>
+           <div class="rules-content">
++            <div class="custom-stakes buyin-limits">
++              <label>{lc("Minimum buy-in")}<input type="number" min="1" max="1000" step="1" bind:value={minBuyinUnits} aria-describedby="buyin-units" aria-invalid={!validLimits} /></label>
++              <label>{lc("Maximum buy-in")}<input type="number" min={minBuyinUnits || 1} max="1000" step="1" bind:value={maxBuyinUnits} aria-describedby="buyin-units" aria-invalid={!validLimits} /></label>
++            </div>
++            <p id="buyin-units" class="rule-note">{lc(isBanked ? "In minimum bets" : "In big blinds")}</p>
++            {#if !validLimits}<p class="rule-note" role="alert">{lc("Choose whole-number limits from 1 to 1,000; minimum must not exceed maximum.")}</p>{/if}
+             {#if showFlopOpts}
++              <div class="control-row"><label for="new-table-ante">{lc("Ante")}</label><input id="new-table-ante" type="number" min="0" max={bigBlind} step="1" bind:value={ante} aria-invalid={!validAnte} aria-describedby="ante-help" /></div>
++              <p id="ante-help" class="rule-note">{lc("Each player posts this many chips. Set 0 for no ante.")}</p>
++              {#if !validAnte}<p class="rule-note" role="alert">{lc("Ante must be a whole number from 0 to the big blind.")}</p>{/if}
++              <div class="control-row"><span id="new-table-clock">{lc("Turn time")}</span><div class="choices" role="group" aria-labelledby="new-table-clock">
++                {#each ACTION_CLOCK_MS as clock}<button type="button" class="choice" class:selected={actionTimeoutMs === clock} aria-pressed={actionTimeoutMs === clock} onclick={() => (actionTimeoutMs = clock)}>{clock / 1000}{lc("s")}</button>{/each}
++              </div></div>
+               <div class="rule-toggle"><Checkbox bind:checked={straddle} label={lc("Straddle")} />{@render help("About straddles", "UTG posts a live blind of twice the big blind.")}</div>
+               <div class="rule-toggle"><Checkbox bind:checked={runItTwice} label={lc("Run it twice")} />{@render help("About running it twice", "Deal two boards when players are all-in.")}</div>
+-            {:else}
++            {:else if isBlackjackMode}
+               <div class="control-row"><span id="bj-pays">{lc("Blackjack pays")}</span><div class="choices" role="group" aria-labelledby="bj-pays">
+                 {#each ["3:2", "6:5"] as pays}<button type="button" class="choice" class:selected={bjPays === pays} aria-pressed={bjPays === pays} onclick={() => (bjPays = pays)}>{pays}</button>{/each}
+               </div></div>
+@@ -261,13 +294,13 @@
+             {/if}
+           </div>
+         </details>
+-      {/if}
+       <p id="new-table-help" class="help-text" hidden={!activeHelp}>{activeHelp ? lc(activeHelp.text) : ""}</p>
++      {#if !validLimits || !validAnte}<p class="rule-note" role="alert">{lc("Review the highlighted table rules.")}</p>{/if}
+       <footer>
+         <span class="wallet">{lc("Wallet")} <span>{wallet.toLocaleString()}</span></span>
+         <div class="actions">
+           <button type="button" class="btn btn-secondary btn-sm" onclick={onCancel}>{lc("Cancel")}</button>
+-          <button type="submit" class="btn btn-sm" disabled={!canAfford}>{lc("Create table")}</button>
++          <button type="submit" class="btn btn-sm" disabled={!canCreate}>{lc("Create table")}</button>
+         </div>
+       </footer>
+     </form>
+@@ -293,6 +326,9 @@
+   .custom-stakes { display: flex; gap: 10px; margin: 0 0 12px 98px; }
+   .custom-stakes label { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
+   .custom-stakes input { width: 100%; }
++  .buyin-limits { margin: 0; }
++  .rule-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
++  .rules-content .control-row > label { color: var(--muted); font-size: 12px; }
+   .buyin { margin-top: 16px; }
+   .buyin-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+   .buyin-input { width: 88px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+--- a/src/lib/server/poker/hub.js
++++ b/src/lib/server/poker/hub.js
+@@ -32,6 +32,7 @@
+ import { GameTable } from "./runtime.js";
+ import { getGame, isBankedGame } from "./games/registry.js";
+ import { VARIANT_KEYS } from "./engine/variants.js";
++import { ACTION_CLOCK_MS, DEFAULT_ACTION_CLOCK_MS } from "../../poker/table-options.js";
+ import { BotManager } from "./bot/manager.js";
+ import { ringOf } from "../cosmetics.js";
+ 
+@@ -349,7 +350,7 @@
+     const minBuyin = Number(cfg.minBuyin);
+     const maxBuyin = Number(cfg.maxBuyin);
+     const buyin = Number(cfg.buyin);
+-    if (![sb, bb, maxSeats, minBuyin, maxBuyin, buyin].every(Number.isInteger)) {
++    if (![sb, bb, maxSeats, minBuyin, maxBuyin, buyin].every(Number.isSafeInteger)) {
+       return { error: "Invalid table settings." };
+     }
+     if (sb < 1 || bb < sb) return { error: "Blinds must be positive (small ≤ big)." };
+@@ -358,7 +359,12 @@
+     if (buyin < minBuyin || buyin > maxBuyin) return { error: "Your buy-in is out of range." };
+     const variant = cfg.variant || "holdem";
+     if (!VARIANT_KEYS.includes(variant)) return { error: "Unknown game variant." };
+-    return { sb, bb, maxSeats, minBuyin, maxBuyin, buyin, variant, game: "poker", straddle: !!cfg.straddle, runItTwice: !!cfg.runItTwice };
++    const ante = Number(cfg.ante ?? 0);
++    const actionTimeoutMs = Number(cfg.actionTimeoutMs ?? DEFAULT_ACTION_CLOCK_MS);
++    if (!Number.isSafeInteger(ante) || ante < 0 || ante > bb || !ACTION_CLOCK_MS.includes(actionTimeoutMs)) {
++      return { error: "Invalid table settings." };
++    }
++    return { sb, bb, maxSeats, minBuyin, maxBuyin, buyin, variant, game: "poker", ante, actionTimeoutMs, straddle: !!cfg.straddle, runItTwice: !!cfg.runItTwice };
+   }
+ 
+   // Banked games (blackjack, three card, …) reuse the smallBlind column as
+@@ -372,7 +378,7 @@
+     const minBuyin = Number(cfg.minBuyin);
+     const maxBuyin = Number(cfg.maxBuyin);
+     const buyin = Number(cfg.buyin);
+-    if (![minBet, maxSeats, minBuyin, maxBuyin, buyin].every(Number.isInteger)) {
++    if (![minBet, maxSeats, minBuyin, maxBuyin, buyin].every(Number.isSafeInteger)) {
+       return { error: "Invalid table settings." };
+     }
+     if (minBet < 1) return { error: "Minimum bet must be positive." };
+@@ -402,7 +408,7 @@
+   _defaultBuyin(cfg, wallet, requested) {
+     if (wallet < cfg.minBuyin) return null;
+     let b = requested != null ? Number(requested) : Math.min(cfg.maxBuyin, cfg.bigBlind * 100);
+-    if (!Number.isInteger(b)) return null;
++    if (!Number.isSafeInteger(b)) return null;
+     b = Math.min(b, cfg.maxBuyin, wallet);
+     b = Math.max(b, cfg.minBuyin);
+     if (b > wallet) return null;
+@@ -436,7 +442,9 @@
+       // In-memory only (not persisted to poker_table): straddle/run-it-twice reset
+       // to off if the process restarts and rebuilds the row. Fine for ephemeral tables.
+       straddle: !!cfg.straddle,
+-      runItTwice: !!cfg.runItTwice
++      runItTwice: !!cfg.runItTwice,
++      ante: cfg.ante ?? 0,
++      actionTimeoutMs: cfg.actionTimeoutMs ?? DEFAULT_ACTION_CLOCK_MS
+     };
+     const bankedGame = isBankedGame(cfg.game) ? getGame(cfg.game) : null;
+     const table = bankedGame
+@@ -517,7 +525,7 @@
+     if (bal < v.buyin) return this._err(conn, "Not enough chips for that buy-in.", "INSUFFICIENT_CHIPS");
+     await this._spawnTable(
+       conn,
+-      { name: cfg.name, game: v.game, variant: v.variant, beBanker: v.beBanker, rules: v.rules, maxSeats: v.maxSeats, smallBlind: v.sb, bigBlind: v.bb, minBuyin: v.minBuyin, maxBuyin: v.maxBuyin, straddle: v.straddle, runItTwice: v.runItTwice },
++      { name: cfg.name, game: v.game, variant: v.variant, beBanker: v.beBanker, rules: v.rules, maxSeats: v.maxSeats, smallBlind: v.sb, bigBlind: v.bb, minBuyin: v.minBuyin, maxBuyin: v.maxBuyin, straddle: v.straddle, runItTwice: v.runItTwice, ante: v.ante, actionTimeoutMs: v.actionTimeoutMs },
+       v.buyin
+     );
+   }
+--- a/src/lib/server/poker/table.js
++++ b/src/lib/server/poker/table.js
+@@ -30,9 +30,10 @@
+ import * as realStore from "./store.js";
+ import { MatchRecorder } from "./recorder.js";
+ import { publicDecision } from "./bot/public-actions.js";
++import { DEFAULT_ACTION_CLOCK_MS } from "../../poker/table-options.js";
+ 
+ // --------------------------------------------------------------- timing
+-export const ACTION_TIMEOUT_MS = 25_000; // per-decision clock
++export const ACTION_TIMEOUT_MS = DEFAULT_ACTION_CLOCK_MS; // default per-decision clock
+ export const NEW_HAND_DELAY_MS = 3_500; // pause after a hand before the next
+ export const DISCONNECT_GRACE_MS = 8_000; // shortened clock for a gone actor
+ export const SEAT_VACATE_GRACE_MS = 45_000; // auto-stand a fully-gone idle seat
+@@ -59,6 +60,8 @@
+       bigBlind: config.big_blind ?? config.bigBlind,
+       minBuyin: config.min_buyin ?? config.minBuyin,
+       maxBuyin: config.max_buyin ?? config.maxBuyin,
++      ante: config.ante ?? 0,
++      actionTimeoutMs: config.actionTimeoutMs ?? ACTION_TIMEOUT_MS,
+       // A straddle table: the seat left of the BB auto-posts a 2xBB live blind
+       // each hand (3+ handed). Flop variants only; harmless elsewhere.
+       straddle: !!(config.straddle ?? config.straddle_on),
+@@ -284,7 +287,7 @@
+       // second tab can't be used to keep extending the clock.)
+       if (seat._graceClock && this.isConnected(seat)) {
+         seat._graceClock = false;
+-        this._armActionTimer(ACTION_TIMEOUT_MS);
++        this._armActionTimer(this.config.actionTimeoutMs);
+       }
+       this.sendTurnTo(seat);
+     }
+@@ -540,6 +543,7 @@
+         buttonSeat: button,
+         smallBlind: this.config.smallBlind,
+         bigBlind: this.config.bigBlind,
++        ante: this.config.ante,
+         straddle: this.config.straddle,
+         runItTwice: this.config.runItTwice,
+         deck
+@@ -571,6 +575,8 @@
+       config: {
+         smallBlind: this.config.smallBlind,
+         bigBlind: this.config.bigBlind,
++        ante: this.config.ante,
++        actionTimeoutMs: this.config.actionTimeoutMs,
+         straddle: this.config.straddle ?? false,
+         runItTwice: this.config.runItTwice ?? false
+       },
+@@ -633,7 +639,7 @@
+     }
+     const gone = !!(seat && (!this.isConnected(seat) || seat.sittingOut));
+     if (seat) seat._graceClock = gone; // #7: lets a reconnect restore a full clock
+-    const timeout = gone ? DISCONNECT_GRACE_MS : ACTION_TIMEOUT_MS;
++    const timeout = gone ? DISCONNECT_GRACE_MS : this.config.actionTimeoutMs;
+     this._bankApplied = false; // fresh actor — their time bank is available again
+     this._armActionTimer(timeout, { bankable: !gone });
+ 
+--- a/src/lib/server/replay-views.js
++++ b/src/lib/server/replay-views.js
+@@ -72,6 +72,8 @@
+     maxSeats,
+     minBuyin: t.minBuyin ?? 0,
+     maxBuyin: t.maxBuyin ?? 0,
++    ante: doc.config?.ante ?? 0,
++    actionTimeoutMs: doc.config?.actionTimeoutMs ?? 25_000,
+     straddle: !!doc.config?.straddle,
+     runItTwice: !!doc.config?.runItTwice
+   };
+@@ -95,6 +97,7 @@
+     variant: doc.variant || "holdem",
+     players: doc.players.map((p) => ({ id: p.seat, seat: p.seat, stack: p.stack })),
+     buttonSeat: doc.buttonSeat, smallBlind: doc.config.smallBlind, bigBlind: doc.config.bigBlind,
++    ante: doc.config.ante ?? 0,
+     straddle: doc.config.straddle, runItTwice: doc.config.runItTwice, deck: [...doc.deck]
+   });
+   const blinds = (state.initialEvents || []).find((e) => e.type === "blindsPosted");
+--- a/src/routes/table/[id]/+page.svelte
++++ b/src/routes/table/[id]/+page.svelte
+@@ -261,7 +261,7 @@
+       <span class="stakes">
+         {#if shedGame}{variant(gameKey)} · {tr("table.ante")} {config.smallBlind}
+         {:else if banked}{variant(gameKey)} · {tr("table.minBet")} {config.smallBlind}{#if rules && rules.blackjackPays} · {rules.blackjackPays} · {rules.decks} {tr(rules.decks > 1 ? "table.decks" : "table.deck")} · {rules.dealerHitsSoft17 ? "H17" : "S17"}{rules.surrender ? ` · ${tr("table.surrender")}` : ""}{rules.peek === false ? ` · ${tr("table.noPeek")}` : ""}{/if}
+-        {:else}{variant(config.variant)} · {config.smallBlind}/{config.bigBlind}{/if}
++        {:else}{variant(config.variant)} · {config.smallBlind}/{config.bigBlind}{#if config.ante} · {tr("table.ante")} {config.ante}{/if}{#if config.actionTimeoutMs && config.actionTimeoutMs !== 25000} · {lc("Turn time")} {config.actionTimeoutMs / 1000}{lc("s")}{/if}{/if}
+         · {tr("table.buyIn")} {config.minBuyin.toLocaleString()}–{config.maxBuyin.toLocaleString()}
+       </span>
+     </div>
+--- a/src/lib/i18n/static-zh.json
++++ b/src/lib/i18n/static-zh.json
+@@ -29,6 +29,7 @@
+   "Also today:": "今天还有：",
+   "Amount": "金额",
+   "Ante": "底注",
++  "Ante must be a whole number from 0 to the big blind.": "底注须为 0 至大盲金额之间的整数。",
+   "As an admin, generic captures with no visible hole cards (spectator dumps) are accepted and grouped under the": "管理员可以接受没有可见底牌的通用旁观记录，并将其归到",
+   "BET": "下注",
+   "Baccarat": "百家乐",
+@@ -89,6 +90,7 @@
+   "Choose a picture first.": "请先选择图片。",
+   "Choose another picture": "选择其他图片",
+   "Choose file": "选择文件",
++  "Choose whole-number limits from 1 to 1,000; minimum must not exceed maximum.": "买入限制须为 1 至 1,000 的整数，最低值不能高于最高值。",
+   "Claim your daily reward": "领取每日奖励",
+   "Claimed": "已领取",
+   "Click the Casino Inspector toolbar icon to open the History tab.": "点击工具栏中的 Casino Inspector 图标，打开“历史记录”标签页。",
+@@ -149,6 +151,7 @@
+   "Dump file": "数据文件",
+   "Duplicates (collapsed)": "重复项（已合并）",
+   "Duration": "时长",
++  "Each player posts this many chips. Set 0 for no ante.": "每位玩家支付这些筹码。设为 0 则不收底注。",
+   "Earned": "已获得",
+   "Ebony": "乌木黑",
+   "Edit": "编辑",
+@@ -184,6 +187,7 @@
+   "Friends": "好友",
+   "Full picture": "查看原图",
+   "Full statistics": "完整统计",
++  "Game": "游戏",
+   "Games": "游戏",
+   "Generic": "通用玩家",
+   "Generic captures (no visible hole cards) are rejected for normal uploads; admins can ingest them under the Generic player.": "普通上传会拒绝没有可见底牌的旁观记录；管理员可以将其导入到 Generic 玩家名下。",
+@@ -206,6 +210,8 @@
+   "How Bluff Valley uses player account and game information.": "Bluff Valley 如何使用玩家账户和游戏信息。",
+   "How it is used": "信息用途",
+   "How you look at a table": "牌桌外观预览",
++  "In big blinds": "以大盲为单位",
++  "In minimum bets": "以最低下注额为单位",
+   "In the Money": "进入奖励圈",
+   "Incoming": "收到的申请",
+   "Incoming voice call…": "收到语音通话邀请…",
+@@ -237,6 +243,7 @@
+   "Mark all read": "全部标为已读",
+   "Matches": "对局",
+   "Matches played": "已玩对局",
++  "Maximum buy-in": "最高买入",
+   "Member since": "加入于",
+   "Message": "消息",
+   "Messages are available to their conversation participants. Avatars and other content you make public can be seen by other players.": "对话参与者可以查看消息。你公开的头像和其他内容也会对其他玩家可见。",
+@@ -246,6 +253,7 @@
+   "Min bet": "最低下注",
+   "Minimum bet": "最低下注",
+   "Minimum bet must be positive.": "最低下注额必须大于零。",
++  "Minimum buy-in": "最低买入",
+   "Mode": "模式",
+   "Moderators only.": "仅版主可以执行此操作。",
+   "Monthly": "每月",
+@@ -356,6 +364,7 @@
+   "Respond": "回应",
+   "Result (End)": "结果（结束）",
+   "Retry": "重试",
++  "Review the highlighted table rules.": "请检查标出的牌桌规则。",
+   "Rings": "戒指",
+   "River Champion": "河流冠军",
+   "River Sprint": "河流冲刺赛",
+@@ -459,6 +468,7 @@
+   "Tournaments": "锦标赛",
+   "Transfer failed.": "转账失败。",
+   "Turn on Developer mode in the top-right corner.": "打开右上角的“开发者模式”。",
++  "Turn time": "回合时限",
+   "UTG posts a live blind of twice the big blind.": "枪口位下注两倍大盲的活盲注。",
+   "Unblock": "取消屏蔽",
+   "Unknown cosmetic slot.": "未知的装扮位置。",
+@@ -564,6 +574,7 @@
+   "recorded matches": "场有记录的对局",
+   "rejected": "拒绝",
+   "ring": "戒指",
++  "s": "秒",
+   "searching…": "搜索中…",
+   "seat {number}": "座位 {number}",
+   "tournament": "锦标赛",
+--- a/src/lib/i18n/static-copy.test.js
++++ b/src/lib/i18n/static-copy.test.js
+@@ -5,6 +5,7 @@
+ import { staticCopy } from "./static-copy.js";
+ 
+ const coveredFiles = [
++  "src/lib/poker/components/NewTableModal.svelte",
+   "src/routes/contribute/+page.svelte",
+   "src/routes/privacy/+page.svelte",
+   "src/routes/blog/+page.svelte",
+--- /dev/null
++++ b/src/lib/server/poker/hub.table-config.test.js
+@@ -0,0 +1,54 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { PokerHub } from './hub.js';
++
++const poker = { variant: 'holdem', smallBlind: 1, bigBlind: 2, maxSeats: 6, minBuyin: 40, maxBuyin: 200, buyin: 100 };
++const blackjack = { ...poker, variant: 'blackjack' };
++
++test('table creation rejects unsafe chip integers before creating rows or debiting a wallet', () => {
++  const hub = new PokerHub();
++  for (const base of [poker, blackjack]) {
++    for (const field of ['smallBlind', 'minBuyin', 'maxBuyin', 'buyin']) {
++      assert.ok(hub._validateTableCfg({ ...base, [field]: 2 ** 53 }).error, `${base.variant}: ${field}`);
++    }
++  }
++  assert.ok(hub._validateTableCfg({ ...poker, bigBlind: 2 ** 53 }).error);
++  assert.ok(hub._validateTableCfg({ ...blackjack, beBanker: true, buyin: 2 ** 53 }).error, 'banker bypass of the table ceiling still requires exact chips');
++});
++
++test('safe numeric form values retain existing table rules and buy-in limits', () => {
++  const hub = new PokerHub();
++  const valid = hub._validateTableCfg(Object.fromEntries(Object.entries(poker).map(([k, v]) => [k, String(v)])));
++  assert.equal(valid.error, undefined);
++  assert.equal(valid.buyin, 100);
++  assert.equal(valid.sb, 1);
++  assert.equal(valid.bb, 2);
++  assert.ok(hub._validateTableCfg({ ...poker, buyin: 201 }).error);
++  assert.ok(hub._validateTableCfg({ ...blackjack, buyin: 201 }).error);
++  assert.equal(hub._validateTableCfg({ ...blackjack, beBanker: true, buyin: 1000 }).error, undefined);
++});
++
++test('Quick Play rejects unsafe requested buy-ins before clamping them', () => {
++  const hub = new PokerHub();
++  const cfg = { minBuyin: 40, maxBuyin: 200, bigBlind: 2 };
++  assert.equal(hub._defaultBuyin(cfg, 1000, 2 ** 53), null);
++  assert.equal(hub._defaultBuyin(cfg, 1000, '100'), 100);
++  assert.equal(hub._defaultBuyin(cfg, 1000), 200);
++  assert.equal(hub._defaultBuyin(cfg, 30, 100), null);
++});
++
++test('poker rules default compatibly and validate ante and clock before seating', () => {
++  const hub = new PokerHub();
++  const defaults = hub._validateTableCfg(poker);
++  assert.equal(defaults.ante, 0);
++  assert.equal(defaults.actionTimeoutMs, 25000);
++  for (const actionTimeoutMs of [15000, 25000, 45000]) {
++    const config = hub._validateTableCfg({ ...poker, ante: 2, actionTimeoutMs, minBuyin: 10, maxBuyin: 600 });
++    assert.equal(config.error, undefined);
++    assert.equal(config.ante, 2);
++    assert.equal(config.actionTimeoutMs, actionTimeoutMs);
++    assert.equal(config.maxBuyin, 600);
++  }
++  for (const ante of [-1, 0.5, 3, 2 ** 53, 'bad']) assert.ok(hub._validateTableCfg({ ...poker, ante }).error);
++  for (const actionTimeoutMs of [0, 14999, 60000, NaN, Infinity]) assert.ok(hub._validateTableCfg({ ...poker, actionTimeoutMs }).error);
++});
+--- a/src/lib/server/poker/table.timebank.test.js
++++ b/src/lib/server/poker/table.timebank.test.js
+@@ -67,3 +67,29 @@
+   await clock.fireMs(TIME_BANK_EXTEND_MS);
+   assert.ok(table.hand === null || table.hand.toActSeat !== actingSeat, "auto-acted after the bank ran out");
+ });
++
++test("custom ante and turn clock reach the engine, public settings, and recording", async () => {
++  for (const timeout of [15000, 45000]) {
++    const clock = makeClock();
++    const table = new LiveTable({ ...CONFIG, ante: 2, actionTimeoutMs: timeout }, null, {
++      wallet: makeWallet(), store: makeStore(), now: clock.now,
++      setTimer: clock.setTimer, clearTimer: clock.clearTimer, rng: () => 0.5, autoStart: false
++    });
++    for (const [seat, id] of ['u0', 'u1'].entries()) {
++      const conn = makeConn(id); table.addWatcher(conn); await table.sit(conn, seat, 100);
++    }
++    await table.beginHand();
++    assert.equal(table.hand.ante, 2);
++    assert.deepEqual(table.hand.initialEvents.find(e => e.type === 'blindsPosted').antes.map(p => p.amount), [2, 2]);
++    assert.equal(table.hand.players.reduce((n, p) => n + p.stack + p.totalCommitted, 0), 200);
++    assert.equal(table.publicView().config.ante, 2);
++    assert.equal(table.publicView().config.actionTimeoutMs, timeout);
++    assert.equal(table.recorder.meta.config.ante, 2);
++    assert.equal(table.recorder.meta.config.actionTimeoutMs, timeout);
++    assert.ok(clock.pendingMs().includes(timeout));
++    const actor = table.hand.toActSeat;
++    await clock.fireMs(timeout);
++    assert.equal(table.hand.toActSeat, actor, 'configured clock still preserves the time bank');
++    assert.ok(clock.pendingMs().includes(TIME_BANK_EXTEND_MS));
++  }
++});
+--- a/src/lib/server/replay-views.test.js
++++ b/src/lib/server/replay-views.test.js
+@@ -154,6 +154,25 @@
+   assert.equal(replayViews({ v: 1, mode: "nope", players: [], actions: [] }, { id: "x" }, { people: new Map() }), null);
+ });
+ 
++test("ante recordings reconstruct the exact settled chips and retain their table rules", () => {
++  const players = [{ seat: 0, stack: 100 }, { seat: 1, stack: 100 }];
++  const config = { smallBlind: 1, bigBlind: 2, ante: 2, actionTimeoutMs: 15000 };
++  const deck = standardDeck();
++  let state = createHand({ players: players.map(p => ({ ...p, id: p.seat })), buttonSeat: 0, ...config, deck });
++  const seat = state.toActSeat;
++  state = applyAction(state, { seat, type: 'fold' }).state;
++  const doc = { v: 1, mode: 'holdem', variant: 'holdem', players, config, buttonSeat: 0, deck,
++    actions: [{ s: seat, type: 'fold', t: 1000 }], final: { result: state.result } };
++  const out = replayViews(doc, { id: 'ante', hand_no: 1 }, { people: new Map(), viewerSeat: null });
++  assert.ok(out);
++  assert.equal(out.steps[2].view.potTotal, 7, 'antes are in the pot before any action');
++  assert.equal(out.steps[2].view.config.ante, 2);
++  assert.equal(out.steps[2].view.config.actionTimeoutMs, 15000);
++  assert.deepEqual(out.steps.at(-1).view.seats.map(p => p.stack), state.players.map(p => p.stack));
++  assert.equal(out.steps.at(-1).view.seats.reduce((sum, p) => sum + p.stack, 0), 200);
++  assert.ok(out.privates.every(p => p === null));
++});
++
+ test("an all-in run-out is steps on the table (hands up, then a street a step, each with the chances), marked All-in", () => {
+   const { out } = views("holdem-allin");
+   const up = out.steps.findIndex((x) => x.text.startsWith("All in — hands up"));
