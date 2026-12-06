@@ -416,6 +416,9 @@ export function createHand(config) {
     ids.add(player.id);
   }
   if (!seats.has(config.buttonSeat)) throw new RangeError("buttonSeat must be occupied");
+  if (!Number.isSafeInteger(config.players.reduce((sum, player) => sum + player.stack, 0))) {
+    throw new RangeError("combined player stacks must be a safe integer");
+  }
 
   const state = {
     street: "preflop",

@@ -47,19 +47,24 @@ class Voice {
   _audioEls = new Map();  // userId -> HTMLAudioElement
   _ice = FALLBACK_ICE;
   _myId = null;
+  _joining = false;
+  _joinGeneration = 0;
+  _needsRejoin = false;
 
   constructor() {
     if (browser) {
       poker.setVoiceHandlers({
         roster: (m) => this._onRoster(m),
         ice: (m) => this._onIce(m),
-        signal: (m) => this._onSignal(m)
+        signal: (m) => this._onSignal(m),
+        disconnected: () => this._onTransportLost(),
+        restored: (tableId) => this._onTransportRestored(tableId)
       });
     }
   }
 
   async join(tableId) {
-    if (!browser || this.active) return;
+    if (!browser || this.active || this._joining) return;
     this._myId = poker.me?.id;
     if (!this._myId) { this.error = "Sign in to use voice."; return; }
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -69,23 +74,35 @@ class Voice {
         : "Voice needs a secure (https) page.";
       return;
     }
+    const generation = ++this._joinGeneration;
+    this._joining = true;
+    let stream;
     try {
-      this._localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
     } catch (e) {
-      this.error = micErrorText(e);
+      if (generation === this._joinGeneration) this.error = micErrorText(e);
       return;
+    } finally {
+      if (generation === this._joinGeneration) this._joining = false;
     }
+    if (generation !== this._joinGeneration) { for (const track of stream.getTracks()) track.stop(); return; }
+    this._localStream = stream;
     this.error = null;
     this._tableId = tableId;
     this.active = true;
     this.muted = false;
+    this._needsRejoin = !poker.connected;
     poker.voiceJoin(tableId); // server replies with ICE config, then the roster
   }
 
   leave() {
-    if (!this.active) return;
+    // A permission/device request can finish after navigation or hang-up.
+    // Invalidate it even before active becomes true, then stop any late stream.
+    this._joinGeneration++;
+    this._joining = false;
+    this._needsRejoin = false;
     if (this._tableId) poker.voiceLeave(this._tableId);
-    for (const id of [...this._pcs.keys()]) this._closePeer(id);
+    for (const id of [...this._meta.keys()]) this._closePeer(id);
     for (const m of this._meta.values()) clearTimeout(m.timer);
     this._meta.clear();
     if (this._localStream) { for (const t of this._localStream.getTracks()) t.stop(); this._localStream = null; }
@@ -102,6 +119,22 @@ class Voice {
   }
 
   // ---- server-driven events ----
+
+  _onTransportLost() {
+    if (!this.active) return;
+    this._needsRejoin = true;
+    for (const id of [...this._meta.keys()]) this._closePeer(id);
+  }
+
+  _onTransportRestored(tableId = null) {
+    if (!this.active || !this._needsRejoin) return;
+    if (!poker.me?.id || poker.me.id !== this._myId) { this.leave(); return; }
+    // Table voice must wait for the new socket's watch acknowledgement.
+    // Conversation voice needs only its existing membership authorization.
+    if (poker.isWatching(this._tableId) && tableId !== this._tableId) return;
+    this._needsRejoin = false;
+    poker.voiceJoin(this._tableId);
+  }
 
   _onIce(msg) { if (msg?.iceServers) this._ice = { iceServers: msg.iceServers }; }
 

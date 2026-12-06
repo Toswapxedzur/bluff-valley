@@ -1,0 +1,715 @@
+--- a/src/lib/server/poker/table.js
++++ b/src/lib/server/poker/table.js
+@@ -150,6 +150,8 @@
+ 
+   // ------------------------------------------------------- small helpers
+ 
++  get usesTimeBank() { return true; }
++
+   seatedCount() {
+     return this.seats.size;
+   }
+@@ -287,7 +289,7 @@
+       // second tab can't be used to keep extending the clock.)
+       if (seat._graceClock && this.isConnected(seat)) {
+         seat._graceClock = false;
+-        this._armActionTimer(this.config.actionTimeoutMs);
++        this._armActionTimer(this.config.actionTimeoutMs, { bankable: this.usesTimeBank && !seat.sittingOut });
+       }
+       this.sendTurnTo(seat);
+     }
+@@ -641,7 +643,7 @@
+     if (seat) seat._graceClock = gone; // #7: lets a reconnect restore a full clock
+     const timeout = gone ? DISCONNECT_GRACE_MS : this.config.actionTimeoutMs;
+     this._bankApplied = false; // fresh actor — their time bank is available again
+-    this._armActionTimer(timeout, { bankable: !gone });
++    this._armActionTimer(timeout, { bankable: this.usesTimeBank && !gone });
+ 
+     this.broadcast();
+     if (seat) this.sendTurnTo(seat);
+--- a/src/lib/server/poker/table.timebank.test.js
++++ b/src/lib/server/poker/table.timebank.test.js
+@@ -93,3 +93,47 @@
+     assert.ok(clock.pendingMs().includes(TIME_BANK_EXTEND_MS));
+   }
+ });
++
++test("reconnecting restores the configured clock and preserves the unspent time bank", async () => {
++  for (const timeout of [15000, 25000, 45000]) {
++    const clock = makeClock();
++    const table = new LiveTable({ ...CONFIG, actionTimeoutMs: timeout }, null, {
++      wallet: makeWallet(), store: makeStore(), now: clock.now,
++      setTimer: clock.setTimer, clearTimer: clock.clearTimer, rng: () => 0.5, autoStart: false
++    });
++    const conns = ['u0', 'u1'].map(makeConn);
++    for (const [seat, conn] of conns.entries()) { table.addWatcher(conn); await table.sit(conn, seat, 100); }
++    await table.beginHand();
++    const actor = table.hand.toActSeat, seat = table.seats.get(actor);
++    const before = seat.timeBankMs;
++    table.removeWatcher(conns[actor]); table.onConnectionGone(conns[actor]);
++    assert.ok(clock.pendingMs().includes(8000), 'disconnect shortens the clock');
++    table.addWatcher(conns[actor]);
++    assert.ok(clock.pendingMs().includes(timeout), 'reconnect restores this table’s configured clock');
++    await clock.fireMs(timeout);
++    assert.equal(table.hand?.toActSeat, actor, 'reconnected player receives the same reserve as a connected player');
++    assert.equal(seat.timeBankMs, before - TIME_BANK_EXTEND_MS);
++    await clock.fireMs(TIME_BANK_EXTEND_MS);
++    assert.ok(!table.hand || table.hand.toActSeat !== actor);
++  }
++});
++
++test('opening another connection cannot renew a clock or buy a second bank extension', async () => {
++  const clock = makeClock();
++  const table = new LiveTable(CONFIG, null, {
++    wallet: makeWallet(), store: makeStore(), now: clock.now, setTimer: clock.setTimer,
++    clearTimer: clock.clearTimer, rng: () => 0.5, autoStart: false
++  });
++  const conns = ['u0', 'u1'].map(makeConn);
++  for (const [seat, conn] of conns.entries()) { table.addWatcher(conn); await table.sit(conn, seat, 100); }
++  await table.beginHand();
++  const actor = table.hand.toActSeat;
++  await clock.fireMs(ACTION_TIMEOUT_MS);
++  const remaining = table.seats.get(actor).timeBankMs;
++  table.addWatcher(makeConn(conns[actor].user.id));
++  assert.ok(clock.pendingMs().includes(TIME_BANK_EXTEND_MS), 'additional tab preserves the active extension');
++  assert.equal(clock.pendingMs().includes(ACTION_TIMEOUT_MS), false, 'no fresh normal clock');
++  await clock.fireMs(TIME_BANK_EXTEND_MS);
++  assert.ok(!table.hand || table.hand.toActSeat !== actor);
++  assert.equal(table.seats.get(actor).timeBankMs, remaining, 'reserve spent only once');
++});
+--- a/src/lib/server/poker/runtime.js
++++ b/src/lib/server/poker/runtime.js
+@@ -25,6 +25,9 @@
+ import { shuffleHoldMs } from "../../poker/card-motion.js";
+ 
+ export class GameTable extends LiveTable {
++  // Casino/shedding rounds use their normal clock without poker's extra reserve.
++  get usesTimeBank() { return false; }
++
+   constructor(config, hub, deps = {}) {
+     super(config, hub, deps);
+     if (!deps.game) throw new Error("GameTable requires a game module");
+--- a/src/lib/server/poker/runtime.test.js
++++ b/src/lib/server/poker/runtime.test.js
+@@ -233,3 +233,27 @@
+  await t.finishHand();assert.equal(attempts,4);assert.equal(wallet.total(),11000);
+  await t.cashOutAll();
+ });
++
++test('blackjack reconnect restores its clock without enabling the poker time bank', async () => {
++  const timers = new Map(); let next = 0;
++  const table = new GameTable(CFG, null, {
++    game: blackjack, wallet: makeWallet({ house: 10000, p1: 1000 }), store: makeStore(),
++    autoStart: false, now: () => 0, rng: mulberry32(1),
++    setTimer(fn, ms) { const id = ++next; timers.set(id, { fn, ms }); return id; },
++    clearTimer(id) { timers.delete(id); }
++  });
++  const banker = makeConn('house'), player = makeConn('p1');
++  table.addWatcher(banker); await table.sit(banker, 0, 3000); table.bankerSeat = 0;
++  table.addWatcher(player); await table.sit(player, 1, 500);
++  table._deckForRound = () => ({ deck: ['As', '9c', 'Ts', '7d', '2h'], shuffled: null });
++  await table.beginHand();
++  assert.equal(table.hand.toActSeat, 1);
++  const bank = table.seats.get(1).timeBankMs;
++  table.removeWatcher(player); table.onConnectionGone(player);
++  assert.ok([...timers.values()].some(t => t.ms === 8000));
++  table.addWatcher(player);
++  const [id, timer] = [...timers].find(([, t]) => t.ms === 25000);
++  timers.delete(id); await timer.fn();
++  assert.equal(table.hand, null, 'the expired bet prompt skips the round without another reserve clock');
++  assert.equal(table.seats.get(1).timeBankMs, bank);
++});
+--- a/src/lib/server/poker/hub.js
++++ b/src/lib/server/poker/hub.js
+@@ -355,6 +355,7 @@
+     }
+     if (sb < 1 || bb < sb) return { error: "Blinds must be positive (small ≤ big)." };
+     if (maxSeats < 2 || maxSeats > 9) return { error: "Seats must be between 2 and 9." };
++    if (!Number.isSafeInteger(maxBuyin * maxSeats)) return { error: "Invalid table settings." };
+     if (minBuyin < bb || minBuyin > maxBuyin) return { error: "Buy-in range is invalid." };
+     if (buyin < minBuyin || buyin > maxBuyin) return { error: "Your buy-in is out of range." };
+     const variant = cfg.variant || "holdem";
+@@ -386,6 +387,10 @@
+     if (maxSeats < 2 || maxSeats > 7) return { error: "Seats must be between 2 and 7." };
+     if (minBuyin < minBet || minBuyin > maxBuyin) return { error: "Buy-in range is invalid." };
+     const beBanker = game !== "big-two" && !!cfg.beBanker;
++    if (!Number.isSafeInteger(maxBuyin * maxSeats)
++      || (beBanker && !Number.isSafeInteger(buyin + maxBuyin * (maxSeats - 1)))) {
++      return { error: "Invalid table settings." };
++    }
+     if (buyin < minBuyin) return { error: "Your buy-in is too small." };
+     if (!beBanker && buyin > maxBuyin) return { error: "Your buy-in is out of range." };
+     let rules = {};
+--- a/src/lib/server/poker/hub.table-config.test.js
++++ b/src/lib/server/poker/hub.table-config.test.js
+@@ -52,3 +52,12 @@
+   for (const ante of [-1, 0.5, 3, 2 ** 53, 'bad']) assert.ok(hub._validateTableCfg({ ...poker, ante }).error);
+   for (const actionTimeoutMs of [0, 14999, 60000, NaN, Infinity]) assert.ok(hub._validateTableCfg({ ...poker, actionTimeoutMs }).error);
+ });
++
++test('table limits reject aggregate chip overflow even when each amount is safe', () => {
++  const hub = new PokerHub();
++  for (const base of [poker, blackjack]) {
++    assert.ok(hub._validateTableCfg({ ...base, maxBuyin: 2 ** 52 }).error);
++  }
++  assert.ok(hub._validateTableCfg({ ...blackjack, beBanker: true, buyin: Number.MAX_SAFE_INTEGER }).error,
++    'a banker plus the other seats must still fit the exact chip range');
++});
+--- a/src/lib/server/poker/engine/holdem.js
++++ b/src/lib/server/poker/engine/holdem.js
+@@ -416,6 +416,9 @@
+     ids.add(player.id);
+   }
+   if (!seats.has(config.buttonSeat)) throw new RangeError("buttonSeat must be occupied");
++  if (!Number.isSafeInteger(config.players.reduce((sum, player) => sum + player.stack, 0))) {
++    throw new RangeError("combined player stacks must be a safe integer");
++  }
+ 
+   const state = {
+     street: "preflop",
+--- /dev/null
++++ b/src/lib/server/poker/engine/options-combinations.test.js
+@@ -0,0 +1,49 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { createHand, applyAction, legalActions } from './holdem.js';
++import { shuffle, standardDeck } from './cards.js';
++
++function seeded(seed) {
++  return () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 0) / 2 ** 32; };
++}
++
++test('individually safe stacks cannot create an unsafe combined pot or winner stack', () => {
++  const stack = 2 ** 52 + 1;
++  assert.equal(Number.isSafeInteger(stack), true);
++  assert.throws(() => createHand({ players: [{ id: 'a', seat: 0, stack }, { id: 'b', seat: 1, stack }],
++    buttonSeat: 0, smallBlind: 1, bigBlind: 2, deck: standardDeck() }), /combined player stacks/);
++});
++
++test('ante, straddle and run-it-twice combinations finish legally and conserve short/deep stacks', () => {
++  let cases = 0;
++  for (const count of [2, 3, 6]) for (const ante of [0, 1, 2]) {
++    for (const straddle of [false, true]) for (const runItTwice of [false, true]) {
++      for (const stack of [2, 5, 100]) {
++        const rng = seeded(++cases);
++        const config = { players: Array.from({ length: count }, (_, seat) => ({ seat, id: `p${seat}`, stack: stack + seat % 2 })),
++          buttonSeat: cases % count, smallBlind: 1, bigBlind: 2, ante, straddle, runItTwice,
++          deck: shuffle(standardDeck(), rng) };
++        const before = structuredClone(config), total = config.players.reduce((n, p) => n + p.stack, 0);
++        let state = createHand(config), steps = 0;
++        while (state.street !== 'complete') {
++          assert.ok(++steps < 100, `case ${cases} must not stall`);
++          const menu = legalActions(state);
++          assert.notEqual(menu.toActSeat, null);
++          const action = menu.actions.find(a => a.type === 'allin')
++            || menu.actions.find(a => a.type === 'call') || menu.actions.find(a => a.type === 'check');
++          assert.ok(action, `case ${cases} has a legal progression`);
++          state = applyAction(state, { seat: menu.toActSeat, type: action.type }).state;
++        }
++        assert.equal(state.players.reduce((n, p) => n + p.stack, 0), total, `case ${cases}: chips conserved`);
++        assert.ok(state.players.every(p => Number.isSafeInteger(p.stack) && p.stack >= 0));
++        assert.deepEqual(config, before, `case ${cases}: caller inputs preserved`);
++        assert.equal(new Set(state.board).size, state.board.length);
++        if (state.result?.runItTwice) {
++          const boards = state.result.runs.flatMap(r => r.board);
++          assert.equal(new Set(boards).size, boards.length, 'preflop runs use disjoint cards');
++        }
++      }
++    }
++  }
++  assert.equal(cases, 108);
++});
+--- /dev/null
++++ b/scripts/smoke-table-options.js
+@@ -0,0 +1,138 @@
++// Built-server reconnect/rules regression in a fresh disposable LOCAL database.
++// Example: node --env-file=/path/to/local-smoke.env scripts/smoke-table-options.js
++// Never loads .env or mutates the configured database. Requires an existing build/.
++import assert from 'node:assert/strict';
++import { randomBytes } from 'node:crypto';
++import { once } from 'node:events';
++import http from 'node:http';
++import { spawn } from 'node:child_process';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import mysql from 'mysql2/promise';
++import WebSocket from 'ws';
++import { C2S, S2C } from '../src/lib/poker/protocol.js';
++
++const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
++const url = process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL) : null;
++const host = url?.hostname || process.env.MYSQL_HOST;
++assert.ok(['localhost', '127.0.0.1', '::1'].includes(host), 'refusing a non-local MySQL host');
++const admin = await mysql.createConnection({ host, port: Number(url?.port || process.env.MYSQL_PORT || 3306),
++  user: url ? decodeURIComponent(url.username) : process.env.MYSQL_USER,
++  password: url ? decodeURIComponent(url.password) : process.env.MYSQL_PASSWORD });
++const name = `blv_logic_options_${randomBytes(5).toString('hex')}`;
++const clients = [], sleep = ms => new Promise(r => setTimeout(r, ms));
++let db, server, output = '';
++
++async function connect(token) {
++  const ws = new WebSocket(`ws://127.0.0.1:${process.env.PORT}/ws`, token ? { headers: { Cookie: `casino_session=${token}` } } : {});
++  const client = { ws, frames: [], send: msg => ws.send(JSON.stringify(msg)) };
++  clients.push(client);
++  ws.on('message', raw => client.frames.push(JSON.parse(raw.toString())));
++  ws.on('error', () => {});
++  await once(ws, 'open', { signal: AbortSignal.timeout(5000) });
++  client.wait = async (predicate, after = 0, timeout = 5000) => {
++    const until = Date.now() + timeout;
++    while (Date.now() < until) {
++      const frame = client.frames.slice(after).find(predicate);
++      if (frame) return frame;
++      await sleep(20);
++    }
++    throw Error('Timed out waiting for expected socket state');
++  };
++  client.send({ t: C2S.HELLO });
++  await client.wait(m => m.t === S2C.HELLO_OK);
++  return client;
++}
++
++try {
++  await admin.query(`CREATE DATABASE ${name} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
++  process.env.MYSQL_DATABASE = name;
++  if (url) { url.pathname = '/' + name; process.env.DATABASE_URL = url.href; }
++  db = await import('../src/lib/server/db.js');
++  await (await import('../src/lib/server/migrate.js')).ensureMigrated();
++  const { createSession } = await import('../src/lib/server/auth.js');
++  const ids = ['options-a', 'options-b', 'options-c'], tokens = [];
++  for (const id of ids) {
++    await db.execute('INSERT INTO user(id,email,display_name,created_at,chips) VALUES(?,?,?,?,1000)', [id, id + '@example.test', id, Date.now()]);
++    tokens.push((await createSession(id)).token);
++  }
++  const probe = http.createServer();
++  await new Promise(r => probe.listen(0, '127.0.0.1', r));
++  process.env.PORT = String(probe.address().port);
++  await new Promise(r => probe.close(r));
++  const origin = `http://127.0.0.1:${process.env.PORT}`;
++  server = spawn(process.execPath, ['server.js'], { cwd: root, detached: true,
++    env: { ...process.env, HOST: '127.0.0.1', ORIGIN: origin }, stdio: ['ignore', 'pipe', 'pipe'] });
++  for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { output = (output + chunk).slice(-8000); });
++  let ready = false;
++  for (let attempt = 0; attempt < 100; attempt++) {
++    assert.equal(server.exitCode, null, 'built server exited during startup');
++    try { ready = (await fetch(origin)).ok; } catch {}
++    if (ready) break;
++    await sleep(100);
++  }
++  assert.ok(ready, 'built HTTP server became available');
++  const seated = [];
++  for (const token of tokens) seated.push(await connect(token));
++  seated[0].send({ t: 'table.create', name: 'Options socket smoke', variant: 'holdem', smallBlind: 1, bigBlind: 2,
++    maxSeats: 3, minBuyin: 2, maxBuyin: 200, buyin: 100, ante: 2, actionTimeoutMs: 15000, straddle: true, runItTwice: true });
++  const tableId = (await seated[0].wait(m => m.t === 'table.created')).tableId;
++  for (let seat = 1; seat < seated.length; seat++) {
++    seated[seat].send({ t: 'table.join', tableId });
++    seated[seat].send({ t: 'table.sit', tableId, seat, buyin: 100 });
++    await seated[seat].wait(m => m.t === 'table.state' && m.table.seats.some(s => s.userId === ids[seat]));
++  }
++  const spectator = await connect(); spectator.send({ t: 'table.join', tableId });
++  const started = (await spectator.wait(m => m.t === 'table.state' && m.table.toActSeat != null && m.table.seats.filter(s => s.inHand).length === 3)).table;
++  assert.equal(started.config.ante, 2); assert.equal(started.config.actionTimeoutMs, 15000);
++  assert.equal(started.config.straddle, true); assert.equal(started.config.runItTwice, true);
++  assert.equal(started.seats.reduce((n, s) => n + s.stack, started.potTotal), 300);
++  const actor = started.toActSeat, disconnectedAt = spectator.frames.length;
++  const closed = once(seated[actor].ws, 'close'); seated[actor].ws.close(); await closed;
++  await spectator.wait(m => m.t === 'table.state' && m.table.toActSeat === actor && m.table.actionDeadline - Date.now() <= 8500, disconnectedAt);
++  seated[actor] = await connect(tokens[actor]); seated[actor].send({ t: 'table.join', tableId });
++  const restored = (await seated[actor].wait(m => m.t === 'table.state' && m.table.toActSeat === actor
++    && m.table.actionDeadline - Date.now() > 13000)).table;
++  assert.ok(restored.actionDeadline - Date.now() > 13000, 'reconnect restores the configured 15s clock');
++  const reserveBefore = restored.seats.find(s => s.seat === actor).timeBankMs;
++  const cursor = spectator.frames.length;
++  const extended = (await spectator.wait(m => m.t === 'table.state' && m.table.toActSeat === actor
++    && m.table.seats.find(s => s.seat === actor)?.usingTimeBank, cursor, 18000)).table;
++  assert.equal(extended.seats.find(s => s.seat === actor).timeBankMs, reserveBefore - 20000);
++  assert.ok(extended.actionDeadline - Date.now() > 18000, 'one 20s reserve extension follows reconnect');
++  assert.equal(spectator.frames.some(m => m.t === 'table.private'), false, 'spectator receives no hole cards');
++  for (const client of seated) client.send({ t: 'table.stand', tableId });
++  let escrow;
++  for (let attempt = 0; attempt < 100; attempt++) {
++    escrow = await db.query('SELECT stack FROM poker_escrow WHERE table_id=?', [tableId]);
++    if (!escrow.length) break;
++    await sleep(50);
++  }
++  assert.equal(escrow.length, 0, 'every leaving stack cashed out');
++  const [wallet] = await db.query('SELECT SUM(chips) AS chips FROM user WHERE id IN (?,?,?)', ids);
++  const [rewards] = await db.query("SELECT COALESCE(SUM(delta),0) AS chips FROM chip_ledger WHERE user_id IN (?,?,?) AND reason IN ('achievement_reward','quest_reward')", ids);
++  assert.equal(Number(wallet.chips), 3000 + Number(rewards.chips));
++  const replays = await db.query('SELECT replay_json FROM match_replay WHERE table_id=?', [tableId]);
++  assert.ok(replays.length > 0, 'durable recording exists');
++  for (const row of replays) {
++    const doc = JSON.parse(row.replay_json);
++    assert.equal(doc.config.ante, 2); assert.equal(doc.config.actionTimeoutMs, 15000);
++    assert.equal(doc.final.nets.reduce((n, p) => n + p.net, 0), 0);
++  }
++  assert.equal(clients.flatMap(c => c.frames).filter(m => m.t === 'error').length, 0);
++  console.log(JSON.stringify({ passed: true, players: 3, ante: 2, straddle: true, runItTwice: true,
++    actionTimeoutMs: 15000, reconnectReserveMs: 20000, walletChips: Number(wallet.chips), remainingEscrow: 0,
++    replays: replays.length, spectatorPrivateFrames: 0 }));
++} catch (err) {
++  console.error(output);
++  throw err;
++} finally {
++  for (const client of clients) client.ws.terminate();
++  if (server && server.exitCode === null && server.signalCode === null) {
++    const ended = once(server, 'exit'); process.kill(-server.pid, 'SIGTERM');
++    const timer = setTimeout(() => { try { process.kill(-server.pid, 'SIGKILL'); } catch {} }, 5000);
++    try { await ended; } finally { clearTimeout(timer); }
++  }
++  if (db) await db.closePool();
++  await admin.query(`DROP DATABASE IF EXISTS ${name}`); await admin.end();
++}
+--- a/src/lib/poker/voice.svelte.js
++++ b/src/lib/poker/voice.svelte.js
+@@ -47,19 +47,24 @@
+   _audioEls = new Map();  // userId -> HTMLAudioElement
+   _ice = FALLBACK_ICE;
+   _myId = null;
++  _joining = false;
++  _joinGeneration = 0;
++  _needsRejoin = false;
+ 
+   constructor() {
+     if (browser) {
+       poker.setVoiceHandlers({
+         roster: (m) => this._onRoster(m),
+         ice: (m) => this._onIce(m),
+-        signal: (m) => this._onSignal(m)
++        signal: (m) => this._onSignal(m),
++        disconnected: () => this._onTransportLost(),
++        restored: (tableId) => this._onTransportRestored(tableId)
+       });
+     }
+   }
+ 
+   async join(tableId) {
+-    if (!browser || this.active) return;
++    if (!browser || this.active || this._joining) return;
+     this._myId = poker.me?.id;
+     if (!this._myId) { this.error = "Sign in to use voice."; return; }
+     if (!navigator.mediaDevices?.getUserMedia) {
+@@ -69,23 +74,35 @@
+         : "Voice needs a secure (https) page.";
+       return;
+     }
++    const generation = ++this._joinGeneration;
++    this._joining = true;
++    let stream;
+     try {
+-      this._localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
++      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+     } catch (e) {
+-      this.error = micErrorText(e);
++      if (generation === this._joinGeneration) this.error = micErrorText(e);
+       return;
+-    }
++    } finally {
++      if (generation === this._joinGeneration) this._joining = false;
++    }
++    if (generation !== this._joinGeneration) { for (const track of stream.getTracks()) track.stop(); return; }
++    this._localStream = stream;
+     this.error = null;
+     this._tableId = tableId;
+     this.active = true;
+     this.muted = false;
++    this._needsRejoin = !poker.connected;
+     poker.voiceJoin(tableId); // server replies with ICE config, then the roster
+   }
+ 
+   leave() {
+-    if (!this.active) return;
++    // A permission/device request can finish after navigation or hang-up.
++    // Invalidate it even before active becomes true, then stop any late stream.
++    this._joinGeneration++;
++    this._joining = false;
++    this._needsRejoin = false;
+     if (this._tableId) poker.voiceLeave(this._tableId);
+-    for (const id of [...this._pcs.keys()]) this._closePeer(id);
++    for (const id of [...this._meta.keys()]) this._closePeer(id);
+     for (const m of this._meta.values()) clearTimeout(m.timer);
+     this._meta.clear();
+     if (this._localStream) { for (const t of this._localStream.getTracks()) t.stop(); this._localStream = null; }
+@@ -102,6 +119,22 @@
+   }
+ 
+   // ---- server-driven events ----
++
++  _onTransportLost() {
++    if (!this.active) return;
++    this._needsRejoin = true;
++    for (const id of [...this._meta.keys()]) this._closePeer(id);
++  }
++
++  _onTransportRestored(tableId = null) {
++    if (!this.active || !this._needsRejoin) return;
++    if (!poker.me?.id || poker.me.id !== this._myId) { this.leave(); return; }
++    // Table voice must wait for the new socket's watch acknowledgement.
++    // Conversation voice needs only its existing membership authorization.
++    if (poker.isWatching(this._tableId) && tableId !== this._tableId) return;
++    this._needsRejoin = false;
++    poker.voiceJoin(this._tableId);
++  }
+ 
+   _onIce(msg) { if (msg?.iceServers) this._ice = { iceServers: msg.iceServers }; }
+ 
+--- a/src/lib/poker/client.svelte.js
++++ b/src/lib/poker/client.svelte.js
+@@ -91,6 +91,8 @@
+     ws.onclose = () => {
+       this.connected = false;
+       this.ws = null;
++      this._callHandlers?.disconnected?.();
++      this._voice?.disconnected?.();
+       this._scheduleReconnect();
+     };
+     ws.onerror = () => { try { ws.close(); } catch { /* noop */ } };
+@@ -120,6 +122,7 @@
+         // Load the conversation list so the Social badge + chat list are ready app-wide.
+         this.loadConvs();
+         this._raw(encode(C2S.NOTIF_LIST)); // seed the notification bell
++        this._voice?.restored?.();
+         break;
+       case S2C.LOBBY:
+         this.lobby = {
+@@ -143,6 +146,7 @@
+         break;
+       case S2C.TABLE_STATE: {
+         this.tables = { ...this.tables, [msg.tableId]: msg.table };
++        this._voice?.restored?.(msg.tableId);
+         // Clear a stale turn menu if it's no longer my turn.
+         const mine = this.me && (msg.table?.seats || []).find((s) => s.userId === this.me.id);
+         if (this.turns[msg.tableId] && !(mine && mine.isToAct)) {
+@@ -447,6 +451,7 @@
+   // -------------------------------------------------- voice (WebRTC signaling)
+ 
+   setVoiceHandlers(h) { this._voice = h; }
++  isWatching(tableId) { return this._watching.has(tableId); }
+   voiceJoin(tableId) { this.connect(); this._raw(encode(C2S.VOICE_JOIN, { tableId })); }
+   voiceLeave(tableId) { this._raw(encode(C2S.VOICE_LEAVE, { tableId })); }
+   sendSignal(tableId, toUserId, signal) { this._raw(encode(C2S.RTC_SIGNAL, { tableId, toUserId, signal })); }
+--- a/src/lib/poker/call.svelte.js
++++ b/src/lib/poker/call.svelte.js
+@@ -20,7 +20,9 @@
+ 
+ class Calls {
+   constructor() {
+-    if (browser) poker.setCallHandlers({ state: (m) => this._onState(m) });
++    if (browser) poker.setCallHandlers({ state: (m) => this._onState(m), disconnected: () => {
++      if (poker.call || poker.incomingCall) this._teardown();
++    } });
+   }
+ 
+   // Convenience reads for the UI.
+@@ -77,7 +79,7 @@
+   }
+ 
+   _teardown() {
+-    if (voice.active) voice.leave();
++    voice.leave(); // also cancels an unresolved microphone request
+     poker.call = null;
+     poker.incomingCall = null;
+   }
+--- /dev/null
++++ b/src/lib/poker/voice-lifecycle.test.js
+@@ -0,0 +1,111 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import vm from 'node:vm';
++import { C2S, S2C, encode, decode } from './protocol.js';
++import { tuneOpusSdp, RECOVERY_WAIT_MS, MAX_RECOVERY_ATTEMPTS, DISCONNECT_GRACE_MS } from './voice-tune.js';
++
++// Exercise the real controller classes without DOM/audio hardware. $state is
++// identity here: browser acceptance separately covers Svelte reactivity/WebRTC.
++function setup(getUserMedia) {
++  const frames = [], timers = new Map(); let timer = 0;
++  class Socket { static OPEN = 1; readyState = 0; send(raw) { frames.push(JSON.parse(raw)); } }
++  const context = vm.createContext({ browser: true, $state: value => value,
++    navigator: { mediaDevices: { getUserMedia } }, window: { isSecureContext: true },
++    location: { protocol: 'http:', host: 'localhost' }, WebSocket: Socket,
++    play() {}, loop() {}, C2S, S2C, encode, decode,
++    tuneOpusSdp, RECOVERY_WAIT_MS, MAX_RECOVERY_ATTEMPTS, DISCONNECT_GRACE_MS,
++    setTimeout(fn, ms) { const id = ++timer; timers.set(id, { fn, ms }); return id; },
++    clearTimeout(id) { timers.delete(id); }, console });
++  for (const [file, name] of [['client.svelte.js', 'poker'], ['voice.svelte.js', 'voice'], ['call.svelte.js', 'calls']]) {
++    const source = readFileSync(new URL(file, import.meta.url), 'utf8')
++      .replace(/^import .*;\n/gm, '').replace(/\bexport (?=(?:const|function|class)\b)/g, '');
++    vm.runInContext(source + `\nglobalThis.test_${name} = ${name};`, context, { filename: file });
++  }
++  const poker = context.test_poker, voice = context.test_voice, calls = context.test_calls;
++  poker.me = { id: 'a' }; poker.connect(); poker.ws.readyState = 1; poker.ws.onopen();
++  frames.length = 0;
++  return { poker, voice, calls, frames, timers };
++}
++
++function media() {
++  const track = { enabled: true, readyState: 'live', stop() { this.readyState = 'ended'; } };
++  return { track, stream: { getTracks: () => [track], getAudioTracks: () => [track] } };
++}
++const joins = frames => frames.filter(frame => frame.t === C2S.VOICE_JOIN);
++
++test('leaving during permission setup stops the late stream; duplicate Join opens no second stream', async () => {
++  let resolve, requests = 0;
++  const pending = new Promise(r => { resolve = r; }), m = media();
++  const { voice, frames } = setup(() => { requests++; return pending; });
++  const first = voice.join('table'); await voice.join('table');
++  assert.equal(requests, 1);
++  voice.leave(); resolve(m.stream); await first;
++  assert.equal(voice.active, false);
++  assert.equal(m.track.readyState, 'ended');
++  assert.equal(joins(frames).length, 0);
++});
++
++test('a canceled request cannot overwrite a later room or its stream', async () => {
++  let resolve, count = 0; const old = media(), current = media();
++  const pending = new Promise(r => { resolve = r; });
++  const { voice, frames } = setup(() => ++count === 1 ? pending : Promise.resolve(current.stream));
++  const first = voice.join('old'); voice.leave(); await voice.join('new'); resolve(old.stream); await first;
++  assert.equal(voice.active, true); assert.equal(voice._tableId, 'new');
++  assert.equal(old.track.readyState, 'ended'); assert.equal(current.track.readyState, 'live');
++  assert.deepEqual(joins(frames).map(frame => frame.tableId), ['new']); voice.leave();
++});
++
++test('microphone denial reports an actionable error and a retry can join', async () => {
++  const m = media(); let denied = true;
++  const { voice, frames } = setup(() => denied ? Promise.reject({ name: 'NotAllowedError' }) : Promise.resolve(m.stream));
++  await voice.join('table'); assert.equal(voice.active, false); assert.match(voice.error, /Microphone blocked/);
++  denied = false; await voice.join('table');
++  assert.equal(voice.error, null); assert.equal(voice.active, true); assert.equal(joins(frames).length, 1); voice.leave();
++});
++
++test('socket recovery rejoins table voice once, after its watch acknowledgement, preserving mute', async () => {
++  const m = media(), { voice, poker, frames } = setup(() => Promise.resolve(m.stream));
++  poker._watching.add('table'); await voice.join('table'); voice.toggleMute(); frames.length = 0;
++  let closed = 0; voice._meta.set('b', { timer: null }); voice._pcs.set('b', { close() { closed++; } });
++  poker.ws.onclose();
++  assert.equal(closed, 1); assert.equal(voice.active, true); assert.equal(m.track.enabled, false);
++  poker._onMessage(encode(S2C.HELLO_OK, { user: { id: 'a' } }));
++  assert.equal(joins(frames).length, 0, 'hello alone does not authorize the new socket to watch a table');
++  poker.ws = { readyState: 1, send(raw) { frames.push(JSON.parse(raw)); } }; poker.connected = true;
++  poker._onMessage(encode(S2C.TABLE_STATE, { tableId: 'table', table: { seats: [] } }));
++  poker._onMessage(encode(S2C.TABLE_STATE, { tableId: 'table', table: { seats: [] } }));
++  assert.equal(joins(frames).length, 1); assert.equal(voice.muted, true); assert.equal(m.track.enabled, false);
++  voice.leave(); assert.equal(m.track.readyState, 'ended');
++});
++
++test('joining while the transport is down waits for a restored table subscription', async () => {
++  const m = media(), { voice, poker, frames } = setup(() => Promise.resolve(m.stream));
++  poker._watching.add('table'); poker.ws.onclose(); await voice.join('table');
++  poker.ws.readyState = 1; poker.ws.onopen(); frames.length = 0;
++  poker._onMessage(encode(S2C.TABLE_STATE, { tableId: 'table', table: { seats: [] } }));
++  assert.equal(joins(frames).length, 1); voice.leave();
++});
++
++test('hanging up during call permission setup cancels the late microphone stream', async () => {
++  const m = media(); let resolve;
++  const pending = new Promise(r => { resolve = r; });
++  const { voice, poker, calls, frames } = setup(() => pending);
++  poker.call = { callId: 'call', state: 'active' };
++  const joining = voice.join('conversation'); calls.hangup(); resolve(m.stream); await joining;
++  assert.equal(poker.call, null); assert.equal(voice.active, false);
++  assert.equal(m.track.readyState, 'ended'); assert.equal(joins(frames).length, 0);
++});
++
++test('a dropped direct call clears call UI and releases media', async () => {
++  const m = media(), { voice, poker } = setup(() => Promise.resolve(m.stream));
++  poker.call = { callId: 'call', state: 'active' }; await voice.join('conversation'); poker.ws.onclose();
++  assert.equal(poker.call, null); assert.equal(voice.active, false); assert.equal(m.track.readyState, 'ended');
++});
++
++test('a revoked session cannot rejoin voice or keep its microphone stream', async () => {
++  const m = media(), { voice, poker, frames } = setup(() => Promise.resolve(m.stream));
++  poker._watching.add('table'); await voice.join('table'); poker.ws.onclose(); frames.length = 0;
++  poker._onMessage(encode(S2C.HELLO_OK, { user: null }));
++  assert.equal(voice.active, false); assert.equal(m.track.readyState, 'ended'); assert.equal(joins(frames).length, 0);
++});
+--- /dev/null
++++ b/scripts/e2e/voice-fixture.js
+@@ -0,0 +1,26 @@
++// Page-scoped synthetic audio for existing-main-profile voice acceptance.
++// Install with Page.addInitScript only in owned bv-voice-{a,b}.localhost tabs.
++// No microphone permission, real room capture, new browser profile or audible output.
++(() => {
++  if (!['bv-voice-a.localhost', 'bv-voice-b.localhost'].includes(location.hostname)) return;
++  const h = window.__blvVoiceFixture = { streams: [], contexts: [], sockets: [], mode: 'normal', requests: 0, resolve: null };
++  const NativeSocket = window.WebSocket;
++  window.WebSocket = class extends NativeSocket {
++    constructor(...args) { super(...args); if (new URL(String(args[0]), location.href).pathname === '/ws') h.sockets.push(this); }
++  };
++  navigator.mediaDevices.getUserMedia = async () => {
++    h.requests++;
++    if (h.mode === 'denied') throw new DOMException('Synthetic denied microphone', 'NotAllowedError');
++    const context = new AudioContext(), output = context.createMediaStreamDestination();
++    const tone = context.createOscillator(), gain = context.createGain();
++    tone.frequency.value = location.hostname.includes('-a.') ? 440 : 660;
++    gain.gain.value = 0.1; tone.connect(gain).connect(output); tone.start();
++    h.contexts.push(context); h.streams.push(output.stream);
++    await context.resume();
++    if (h.mode === 'deferred') return new Promise(resolve => { h.resolve = () => resolve(output.stream); });
++    return output.stream;
++  };
++  new MutationObserver(() => {
++    for (const el of document.querySelectorAll('audio[data-voice-peer]')) el.muted = true;
++  }).observe(document, { childList: true, subtree: true });
++})();
+--- /dev/null
++++ b/scripts/e2e/voice-main-profile.mjs
+@@ -0,0 +1,57 @@
++// Run with the shared Patchright Page-code tool after installing voice-fixture.js
++// in two owned main-profile bv-voice-{a,b}.localhost tabs and joining one room.
++// Never launches a browser/profile or accesses a physical microphone.
++async (page) => {
++  const owned = page.context().pages().filter(p => /^http:\/\/bv-voice-[ab]\.localhost:4110\/table\//.test(p.url()));
++  const a = owned.find(p => p.url().includes('bv-voice-a.'));
++  const b = owned.find(p => p.url().includes('bv-voice-b.'));
++  const check = (condition, text) => { if (!condition) throw Error(text); };
++  check(owned.length === 2 && a && b, 'requires exactly the two owned voice fixture tabs');
++  const state = p => p.evaluate(() => ({ active: window.__voice.active, muted: window.__voice.muted,
++    peers: Object.values(window.__voice.peers).map(p => p.state), sockets: window.__blvVoiceFixture.sockets.length,
++    tracks: window.__voice._localStream?.getAudioTracks().map(t => ({ enabled: t.enabled, state: t.readyState })) }), undefined, undefined, false);
++  const measure = p => p.evaluate(async () => {
++    const pc = [...window.__voice._pcs.values()][0], c = window.__blvVoiceFixture.contexts.at(-1);
++    const stream = new MediaStream(pc.getReceivers().map(r => r.track).filter(t => t.kind === 'audio'));
++    const source = c.createMediaStreamSource(stream), analyser = c.createAnalyser(), silence = c.createGain();
++    silence.gain.value = 0; source.connect(analyser).connect(silence).connect(c.destination);
++    await new Promise(r => setTimeout(r, 600));
++    const samples = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(samples);
++    const rms = Math.sqrt(samples.reduce((n, x) => n + x * x, 0) / samples.length);
++    source.disconnect(); analyser.disconnect(); silence.disconnect();
++    const inbound = [...(await pc.getStats()).values()].find(r => r.type === 'inbound-rtp' && r.kind === 'audio');
++    return { state: pc.connectionState, rms, bytes: inbound?.bytesReceived, samples: inbound?.totalSamplesReceived };
++  }, undefined, undefined, false);
++  const baseline = [await measure(a), await measure(b)];
++  check(baseline.every(s => s.state === 'connected' && s.rms > 0.02 && s.samples > 0), 'two-way decoded tone must be present');
++  await a.getByRole('button', { name: 'Mute', exact: true }).click();
++  const muted = await measure(b);
++  check((await state(a)).muted && muted.rms < 0.001, 'mute must silence the remote decoded audio');
++  await a.getByRole('button', { name: 'Unmute', exact: true }).click();
++  const unmuted = await measure(b); check(unmuted.rms > 0.02, 'unmute must restore the remote tone');
++  await a.getByRole('button', { name: 'Mute', exact: true }).click();
++  const sockets = (await state(a)).sockets;
++  await a.evaluate(() => window.__blvVoiceFixture.sockets.at(-1).close(), undefined, undefined, false);
++  const until = Date.now() + 15000;
++  let recovered = false;
++  while (Date.now() < until) {
++    const sa = await state(a), sb = await state(b);
++    if (sa.sockets > sockets && sa.peers[0] === 'connected' && sb.peers[0] === 'connected') { recovered = true; break; }
++    await new Promise(r => setTimeout(r, 200));
++  }
++  check(recovered, 'signaling reconnect must restore both voice participants');
++  const rejoined = await state(a), mutedAfterReconnect = await measure(b);
++  check(rejoined.muted && rejoined.tracks.every(t => !t.enabled) && mutedAfterReconnect.rms < 0.001, 'reconnect preserves mute');
++  await a.getByRole('button', { name: 'Unmute', exact: true }).click();
++  const afterReconnect = [await measure(a), await measure(b)];
++  check(afterReconnect.every(s => s.rms > 0.02), 'reconnect restores two-way audio');
++  await a.getByRole('button', { name: 'Leave voice', exact: true }).click();
++  await b.locator('.voice-bar .peer').waitFor({ state: 'detached' });
++  const left = await a.evaluate(() => ({ active: window.__voice.active,
++    liveTracks: window.__blvVoiceFixture.streams.flatMap(s => s.getTracks()).filter(t => t.readyState === 'live').length,
++    audioElements: document.querySelectorAll('audio[data-voice-peer]').length }), undefined, undefined, false);
++  check(!left.active && left.liveTracks === 0 && left.audioElements === 0, 'leave releases media and peer elements');
++  await b.getByRole('button', { name: 'Leave voice', exact: true }).click();
++  return { passed: true, baseline, muted, unmuted, rejoined, mutedAfterReconnect, afterReconnect, left,
++    scope: 'real main-profile WebRTC with synthetic tones; local direct ICE path, physical microphone/speakers and TURN not covered' };
++}

@@ -20,7 +20,9 @@ const ENDED_MSG = {
 
 class Calls {
   constructor() {
-    if (browser) poker.setCallHandlers({ state: (m) => this._onState(m) });
+    if (browser) poker.setCallHandlers({ state: (m) => this._onState(m), disconnected: () => {
+      if (poker.call || poker.incomingCall) this._teardown();
+    } });
   }
 
   // Convenience reads for the UI.
@@ -77,7 +79,7 @@ class Calls {
   }
 
   _teardown() {
-    if (voice.active) voice.leave();
+    voice.leave(); // also cancels an unresolved microphone request
     poker.call = null;
     poker.incomingCall = null;
   }

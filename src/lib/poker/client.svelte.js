@@ -89,6 +89,8 @@ class PokerClient {
     ws.onclose = () => {
       this.connected = false;
       this.ws = null;
+      this._callHandlers?.disconnected?.();
+      this._voice?.disconnected?.();
       this._scheduleReconnect();
     };
     ws.onerror = () => { try { ws.close(); } catch { /* noop */ } };
@@ -118,6 +120,7 @@ class PokerClient {
         // Load the conversation list so the Social badge + chat list are ready app-wide.
         this.loadConvs();
         this._raw(encode(C2S.NOTIF_LIST)); // seed the notification bell
+        this._voice?.restored?.();
         break;
       case S2C.LOBBY:
         this.lobby = {
@@ -142,6 +145,7 @@ class PokerClient {
         break;
       case S2C.TABLE_STATE: {
         this.tables = { ...this.tables, [msg.tableId]: msg.table };
+        this._voice?.restored?.(msg.tableId);
         // Clear a stale turn menu if it's no longer my turn.
         const mine = this.me && (msg.table?.seats || []).find((s) => s.userId === this.me.id);
         if (this.turns[msg.tableId] && !(mine && mine.isToAct)) {
@@ -442,6 +446,7 @@ class PokerClient {
   // -------------------------------------------------- voice (WebRTC signaling)
 
   setVoiceHandlers(h) { this._voice = h; }
+  isWatching(tableId) { return this._watching.has(tableId); }
   voiceJoin(tableId) { this.connect(); this._raw(encode(C2S.VOICE_JOIN, { tableId })); }
   voiceLeave(tableId) { this._raw(encode(C2S.VOICE_LEAVE, { tableId })); }
   sendSignal(tableId, toUserId, signal) { this._raw(encode(C2S.RTC_SIGNAL, { tableId, toUserId, signal })); }
