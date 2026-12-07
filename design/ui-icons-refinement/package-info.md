@@ -6,6 +6,7 @@ Owner requested revisions to the numbered original icon set and matching additio
 - `icons.mjs`: 12 revised originals, preserving their original numbers/keys, plus seven new actions numbered34–40.
 - `table-additions.mjs`: six new controls numbered28–33; contains editable development iterations and alternative metaphors.
 - `render.mjs`: generates before/after and new-icon numbered sheets, including18/24px and light-theme samples. Run `node design/ui-icons-refinement/render.mjs v3` from the checkout root. Output: `.agent-sessions/design-1/icon-reference/refinement/`.
+- `render-all.mjs` → `preview-all.svg` / `preview-all.png`: unified40-icon numbered table, using revised originals and all new additions. Run `node design/ui-icons-refinement/render-all.mjs`.
 - `preview-originals.png` / `preview-additions.png`: final numbered review sheets.
 - `table-additions-drafts/`: editable SVG/renderer and PNG evidence for three refinement iterations and open-metaphor exploration.
 
