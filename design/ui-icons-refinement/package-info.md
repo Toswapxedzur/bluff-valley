@@ -5,7 +5,7 @@ Owner requested revisions to the numbered original icon set and matching additio
 - `reference-icons.mjs`: exact snapshot of the existing original icon source at the start of this pass. Keeps the reference fixed and rendering independent of later changes to the dirty inherited source.
 - `icons.mjs`: 12 revised originals, preserving their original numbers/keys, plus seven new actions numbered34–40.
 - `table-additions.mjs`: six new controls numbered28–33; contains editable development iterations and alternative metaphors.
-- `render.mjs`: generates before/after and new-icon numbered sheets, including18/24px and light-theme samples. Run `node design/ui-icons-refinement/render.mjs v3` from the checkout root. Output: `.agent-sessions/design-1/icon-reference/refinement/`.
+- `render.mjs`: generates before/after and new-icon numbered sheets, including18/24px and light-theme samples. Run `node design/ui-icons-refinement/render.mjs v5` from the checkout root. Output: `.agent-sessions/design-1/icon-reference/refinement/`.
 - `render-all.mjs` → `preview-all.svg` / `preview-all.png`: unified40-icon numbered table, using revised originals and all new additions. Run `node design/ui-icons-refinement/render-all.mjs`.
 - `preview-originals.png` / `preview-additions.png`: final numbered review sheets.
 - `table-additions-drafts/`: editable SVG/renderer and PNG evidence for three refinement iterations and open-metaphor exploration.
@@ -15,3 +15,5 @@ Palette: original warm ivory/yellow and charcoal families; no green was added fr
 Owner feedback applied: fewer tiny details; distance-readable silhouettes; plain mute mark; wider sun-ray spacing; no microphone-slash notch; phone ends inward; remove message-tail cutout while retaining its dots; larger trophy/medal openings; distinct keyhole; clean friend modifiers; recognizable physical chips and proportionate arrows. Approved originals remain unchanged.
 
 New metaphor tradeoffs remain owner-reviewable: mug means taking a break, return arrow means returning to play, equals means matching a bet. Original action text remains necessary for tooltips/accessibility when integrated. Sit-out/sit-back pause/play alternatives are preserved in table-additions.mjs.
+
+Latest owner corrections applied:2/9solid unperforated mute slashes,10thicker handset connector,11thinner connector,40constant14-unit question-mark width (including dot),38one standard shallow casino chip matching27/31.28was explicitly accepted and remains unchanged. Latest detailed render versionv5; unified table regenerated.
