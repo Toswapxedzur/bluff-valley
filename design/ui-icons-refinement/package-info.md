@@ -1,6 +1,6 @@
 # Warm UI icon review — December 7, 2026
 
-Owner requested revisions to the numbered original icon set and matching additions. Proposal only: app assets and handlers are unchanged. Previous line-glyph gameplay prototypes remain a separate proposal; this review does not approve integration.
+Owner requested revisions to the numbered original icon set and matching additions. Proposal only: artwork review is now wired into the local game preview; game handlers remain unchanged. Integration is not approved. Previous line-glyph gameplay prototypes remain a separate proposal; this review does not approve integration.
 
 - `reference-icons.mjs`: exact snapshot of the existing original icon source at the start of this pass. Keeps the reference fixed and rendering independent of later changes to the dirty inherited source.
 - `icons.mjs`: 12 revised originals, preserving their original numbers/keys, plus seven new actions numbered34–40.
@@ -17,3 +17,5 @@ Owner feedback applied: fewer tiny details; distance-readable silhouettes; plain
 New metaphor tradeoffs remain owner-reviewable: mug means taking a break, return arrow means returning to play, equals means matching a bet. Original action text remains necessary for tooltips/accessibility when integrated. Sit-out/sit-back pause/play alternatives are preserved in table-additions.mjs.
 
 Latest owner corrections applied:2/9solid unperforated mute slashes,10thicker handset connector,11thinner connector,40constant14-unit question-mark width (including dot),38one standard shallow casino chip matching27/31.28was explicitly accepted and remains unchanged. Latest detailed render versionv5; unified table regenerated.
+
+Page preview: `build-preview.mjs` generates all40reviewed glyphs into src/lib/ui-icons.js. Local Icon/TableGlyph wrappers namespace every clip/mask ID; table actions alias to the new names, unsupported actions retain earlier line glyphs. Replay uses proper Play/Pause symbols. Scoped source delta is patches/warm-icons-page-preview-20261207.patch against this chat’s captured pre-page-preview source (not a complete game release). Actual screenshots/build/review/cleanup are in .agent-sessions/design-1/icon-page-preview/.
