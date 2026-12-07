@@ -1,0 +1,22 @@
+/* Owner: every UI glyph is bright in dark mode, dark in light mode.
+   Assign on the SVG, so a button's inherited palette cannot invert it. */
+.ui-icon {
+  --ic-a0: #FBF8EF; --ic-a1: #F6F0E1; --ic-a2: #F1E9D3; --ic-a3: #E9DEC0; --ic-a4: #E1D3AD;
+  --ic-b0: #6E685B; --ic-b1: #565146; --ic-b2: #3E3A31; --ic-b3: #2D2A23; --ic-b4: #1C1A15;
+  color: #FBF8EF;
+}
+:root[data-theme="light"] .ui-icon {
+  --ic-a0: #6E685B; --ic-a1: #565146; --ic-a2: #3E3A31; --ic-a3: #2D2A23; --ic-a4: #1C1A15;
+  --ic-b0: #FBF8EF; --ic-b1: #F6F0E1; --ic-b2: #F1E9D3; --ic-b3: #E9DEC0; --ic-b4: #E1D3AD;
+  color: #6E685B;
+}
+/* Keep filled icon controls on a contrasting theme surface. */
+.btn:not(.btn-secondary):not(.btn-danger):has(.ui-icon),
+.ib.play:has(.ui-icon) { background: var(--control-bg); color: var(--text); }
+.btn:not(.btn-secondary):not(.btn-danger):has(.ui-icon):hover,
+.ib.play:has(.ui-icon):hover { background: var(--control-bg); color: var(--text); filter: brightness(1.08); }
+:root[data-theme="light"] .btn-danger:has(.ui-icon),
+:root[data-theme="light"] .btn-danger:has(.ui-icon):hover {
+  background: color-mix(in srgb, var(--danger) 18%, var(--surface));
+  color: var(--text);
+}
