@@ -1,0 +1,38 @@
+[
+  {
+    "key": "table-add",
+    "theme": "dark",
+    "opaquePixels": 3426,
+    "connectedComponents": 2
+  },
+  {
+    "key": "table-add",
+    "theme": "light",
+    "opaquePixels": 3426,
+    "connectedComponents": 2
+  },
+  {
+    "key": "claim",
+    "theme": "dark",
+    "opaquePixels": 5454,
+    "connectedComponents": 1
+  },
+  {
+    "key": "claim",
+    "theme": "light",
+    "opaquePixels": 5454,
+    "connectedComponents": 1
+  },
+  {
+    "key": "save",
+    "theme": "dark",
+    "opaquePixels": 4916,
+    "connectedComponents": 1
+  },
+  {
+    "key": "save",
+    "theme": "light",
+    "opaquePixels": 4916,
+    "connectedComponents": 1
+  }
+]
