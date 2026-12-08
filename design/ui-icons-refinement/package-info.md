@@ -25,4 +25,4 @@ Run generators from checkout root: `node design/ui-icons-refinement/build-previe
 
 Current package36files exactly reconstructs the captured-baseline proposal. Actual app screenshots,79-raster coverage,186 icon-reference checks, build, fresh independent reviews and cleanup: `.agent-sessions/design-1/rest-pass/`. Earlier warm page packages and line proposals remain historical, not cumulative.
 
-`utility-rework-20261208/` holds the design-only repair proposal for72 New table,70 Claim and62 Save: connected legs, solid gift body and closed thick Save perimeter. Before/after dark/light80/22/28px sheets, standalone SVGs and geometry checks. Runtime assets remain at the approved79-entry base until implementer integration.
+`utility-rework-20261208/` holds the design-only repair proposal for72 New table,70 Claim and62 Save: single connected pedestal, solid gift body and closed thick Save perimeter. Before/after dark/light80/22/28px sheets, standalone SVGs and geometry checks. Runtime assets remain at the approved79-entry base until implementer integration.

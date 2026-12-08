@@ -4,10 +4,14 @@ import {lit,rr,path} from '../reference-icons.mjs';
 const two=(shape,box,tones=['var(--ic-a0)','var(--ic-a4)'])=>lit(shape,box,tones);
 let id=0;
 const cut=(body,holes)=>{const key=`reworkMask${++id}`;return `<mask id="${key}" maskUnits="userSpaceOnUse" x="0" y="0" width="96" height="96"><rect width="96" height="96" fill="white"/><g fill="black">${holes}</g></mask><g mask="url(#${key})">${body}</g>`};
-export function revisions(version=3){return [
+export function revisions(version=4){return [
  {number:72,key:'table-add',label:'New table',body:()=>{
   const wide=version===1?12:14;
-  // Posts run underneath the tabletop, not tangent to its outer ellipse.
+  // Single central pedestal and broad foot overlap; the tabletop is drawn above the post.
+  if(version>=4)return two(rr(24,32,14,50,5),[24,32,38,82])+two(rr(11,76,40,12,6),[11,76,51,88])+
+   two('<ellipse cx="31" cy="30" rx="30" ry="18"/>',[1,12,61,48])+
+   two(rr(73,49,12,34,4)+rr(62,60,34,12,4),[62,49,96,83]);
+  // Earlier connected two-post exploration is retained for comparison.
   return two(rr(11,29,wide,55,5),[11,29,11+wide,84])+two(rr(41,29,wide,55,5),[41,29,41+wide,84])+
    two('<ellipse cx="31" cy="30" rx="30" ry="18"/>',[1,12,61,48])+
    two(rr(73,49,12,34,4)+rr(62,60,34,12,4),[62,49,96,83]);
@@ -23,7 +27,7 @@ export function revisions(version=3){return [
   const shell=path('M16 8 H68 L88 28 V80 Q88 88 80 88 H16 Q8 88 8 80 V16 Q8 8 16 8 Z');
   // Both recesses are enclosed; a continuous substantial perimeter replaces the cut-open corners.
   const upper=version===1?rr(28,20,32,16,3):rr(28,20,30,16,3);
-  const lower=version===3?rr(26,56,44,18,3):rr(26,54,44,20,3);
+  const lower=version>=3?rr(26,56,44,18,3):rr(26,54,44,20,3);
   return cut(two(shell,[8,8,88,88]),upper+lower);
  }}
 ]}

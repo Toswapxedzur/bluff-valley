@@ -7,7 +7,7 @@ const dir=new URL('./',import.meta.url);
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;');
 const color=(b,dark)=>b.replace(/var\(--ic-a([0-4])\)/g,(_,i)=>(dark?L5:D5)[i]);
 const stamp=(item,x,y,size,dark)=>`<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 96 96">${color(item.body(),dark)}</svg>`;
-for(let version=1;version<=3;version++){
+for(let version=1;version<=4;version++){
  const items=revisions(version);
  let svg='<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="600">';
  for(let pane=0;pane<2;pane++){
@@ -30,4 +30,4 @@ for(const item of revisions()){
   writeFileSync(new URL(`${item.key}-${dark?'dark':'light'}.svg`,dir),svg);
  }
 }
-console.log('Rendered three design iterations and six standalone artwork assets.');
+console.log('Rendered four design iterations and six standalone artwork assets.');
