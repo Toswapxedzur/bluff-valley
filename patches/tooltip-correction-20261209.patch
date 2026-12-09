@@ -1,0 +1,333 @@
+--- a/src/app.css
++++ b/src/app.css
+@@ -401,7 +401,7 @@
+ 
+ /* ------- our tooltip (tooltips.js): every `title` on the site, never the browser's ------- */
+ .bv-tip { position: fixed; left: 0; top: 0; z-index: 1000; max-width: 260px; padding: 6px 10px; border-radius: 8px;
+-  background: var(--surface-2); color: var(--text); font-size: 12px; font-weight: 600; line-height: 1.35;
++  background: color-mix(in srgb, var(--surface-2) 82%, transparent); backdrop-filter: blur(6px); color: var(--text); font-size: 12px; font-weight: 600; line-height: 1.35;
+   box-shadow: var(--shadow-card); pointer-events: none; opacity: 0; transition: opacity var(--dur) var(--ease); }
+ .bv-tip.on { opacity: 1; }
+ .bv-tip[hidden] { display: none; }
+--- a/src/lib/tooltips.js
++++ b/src/lib/tooltips.js
+@@ -3,17 +3,20 @@
+ // it is hovered or focused, its title moves to data-tip (so the browser never shows its own box), and
+ // our tooltip shows it — above the element (below when there's no room), inside the window. An
+ // icon-only control whose title was its only name gets that name as its aria-label, so screen
+-// readers lose nothing. Touch taps don't show tooltips (there's no hover).
++// readers lose nothing. A pointer tap first inspects a control; the next tap on
++// that same control acts. Mouse and keyboard activation remain direct.
++import { isTooltipTap } from "./tooltip-input.js";
+ const DELAY_MS = 450;
+ 
+ export function installTooltips() {
+   if (typeof document === "undefined") return () => {};
+   const tip = document.createElement("div");
+   tip.className = "bv-tip";
++  tip.id = "bv-tooltip";
+   tip.setAttribute("role", "tooltip");
+   tip.hidden = true;
+   document.body.append(tip);
+-  let target = null, timer = 0;
++  let target = null, timer = 0, armedControl = null, pointerType = "";
+ 
+   const adopt = (el) => {
+     const t = el.getAttribute("title");
+@@ -33,33 +36,53 @@
+     const left = Math.min(window.innerWidth - t.width - pad, Math.max(pad, r.left + r.width / 2 - t.width / 2));
+     tip.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+   }
+-  function show(el) {
++  function show(el, immediate = false) {
+     const text = adopt(el);
+     if (!text) return;
+     target = el;
+     clearTimeout(timer);
+-    timer = setTimeout(() => {
++    document.dispatchEvent(new CustomEvent("bv-glyph-panel", { detail: { id: tip.id } }));
++    const reveal = () => {
+       if (target !== el || !el.isConnected) return;
+       tip.textContent = el.dataset.tip;
+       tip.hidden = false;
+       place(el);
+       tip.classList.add("on");
+-    }, DELAY_MS);
++    };
++    if (immediate) reveal(); else timer = setTimeout(reveal, DELAY_MS);
+   }
+   function hide() {
+     clearTimeout(timer);
+-    target = null;
++    target = null; armedControl = null;
+     tip.classList.remove("on");
+     tip.hidden = true;
+   }
+-
++  const down = e => {
++    pointerType = e.pointerType;
++    if (e.pointerType === "mouse" || !armedControl?.contains(e.target)) hide();
++    const control = e.target.closest?.("button, [role=button]");
++    const el = find(control) || find(e.target);
++    if (el && (control?.disabled || control?.getAttribute("aria-disabled") === "true") &&
++        (e.pointerType === "touch" || (e.pointerType !== "mouse" && matchMedia("(hover: none)").matches))) show(el, true);
++  };
++  const click = e => {
++    const tap = isTooltipTap(e, pointerType, matchMedia("(hover: none)").matches);
++    pointerType = "";
++    const control = e.target.closest?.("button, a[href], [role=button], input[type=submit], input[type=button]");
++    const el = find(control) || find(e.target);
++    if (!el || !control) return;
++    if (!tap || (armedControl === control && !tip.hidden)) { hide(); return; }
++    e.preventDefault(); e.stopImmediatePropagation();
++    hide(); show(el, true); armedControl = control;
++  };
++  const otherPanel = e => { if (e.detail.id !== tip.id) hide(); };
+   const over = (e) => {
+     if (e.pointerType === "touch") return;
+     const el = find(e.target);
+     if (el && el !== target) show(el);
+     else if (!el && target) hide();
+   };
+-  const out = (e) => { if (target && !target.contains(e.relatedTarget)) hide(); };
++  const out = (e) => { if (e.pointerType === "touch" || (armedControl && e.pointerType !== "mouse")) return; if (target && !target.contains(e.relatedTarget)) hide(); };
+   const focus = (e) => { const el = find(e.target); if (el && e.target.matches?.(":focus-visible")) show(el); };
+   const key = (e) => { if (e.key === "Escape") hide(); };
+ 
+@@ -67,7 +90,9 @@
+   document.addEventListener("pointerout", out, true);
+   document.addEventListener("focusin", focus, true);
+   document.addEventListener("focusout", hide, true);
+-  document.addEventListener("pointerdown", hide, true);
++  document.addEventListener("pointerdown", down, true);
++  document.addEventListener("click", click, true);
++  document.addEventListener("bv-glyph-panel", otherPanel);
+   document.addEventListener("keydown", key, true);
+   window.addEventListener("scroll", hide, true);
+   return () => {
+@@ -77,7 +102,9 @@
+     document.removeEventListener("pointerout", out, true);
+     document.removeEventListener("focusin", focus, true);
+     document.removeEventListener("focusout", hide, true);
+-    document.removeEventListener("pointerdown", hide, true);
++    document.removeEventListener("pointerdown", down, true);
++    document.removeEventListener("click", click, true);
++    document.removeEventListener("bv-glyph-panel", otherPanel);
+     document.removeEventListener("keydown", key, true);
+     window.removeEventListener("scroll", hide, true);
+   };
+--- /dev/null
++++ b/src/lib/tooltip-input.js
+@@ -0,0 +1,7 @@
++// Mouse clicks and keyboard activation stay direct, including on hybrid devices.
++// Only a pointer tap needs the first-tap inspection step.
++export function isTooltipTap(event, pointerType, noHover) {
++  if (event.detail === 0) return false;
++  const type = event.pointerType || pointerType;
++  return type === "touch" || (type !== "mouse" && noHover);
++}
+--- /dev/null
++++ b/src/lib/tooltip-input.test.js
+@@ -0,0 +1,18 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { isTooltipTap } from './tooltip-input.js';
++
++test('touch inspects even when a hybrid device reports hover support', () => {
++  assert.equal(isTooltipTap({ detail: 1, pointerType: 'touch' }, 'mouse', false), true);
++  assert.equal(isTooltipTap({ detail: 1 }, 'touch', false), true);
++});
++test('mouse and keyboard activation remain direct on a non-hover device', () => {
++  assert.equal(isTooltipTap({ detail: 1, pointerType: 'mouse' }, '', true), false);
++  assert.equal(isTooltipTap({ detail: 1 }, 'mouse', true), false);
++  assert.equal(isTooltipTap({ detail: 0 }, 'touch', true), false);
++});
++test('legacy pointer clicks use the device hover capability when pointer type is unavailable', () => {
++  assert.equal(isTooltipTap({ detail: 1 }, '', true), true);
++  assert.equal(isTooltipTap({ detail: 1, pointerType: 'pen' }, '', true), true);
++  assert.equal(isTooltipTap({ detail: 1 }, '', false), false);
++});
+--- a/src/lib/poker/components/TableGlyphButton.svelte
++++ b/src/lib/poker/components/TableGlyphButton.svelte
+@@ -2,54 +2,49 @@
+   import { onMount } from "svelte";
+   import TableGlyph from "./TableGlyph.svelte";
+   import Chip from "./Chip.svelte";
++  import { isTooltipTap } from "$lib/tooltip-input.js";
+   import { glyphPanelPosition } from "../glyph-panel.js";
+   let { glyph, label, tooltip = null, amount = null, variant = "secondary", onclick,
+     disabled = false, disabledReason = null, active = false, danger = false, busy = false,
+     showLabel = false, panelTitle = null, description = null, stake = null, stakeLabel = null,
+-    note = null, touchConfirm = false, actionLabel = null } = $props();
++    note = null } = $props();
+   const accessibleLabel = $derived(amount == null ? label : `${label} ${Number(amount).toLocaleString()}`);
+   const instanceId = $props.id();
+   const panelId = `glyph-panel-${instanceId.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+-  let open = $state(false), inspect = $state(false), position = $state({ left: 12, top: 12, width: 240 });
++  let open = $state(false), armed = $state(false), position = $state({ left: 12, top: 12, width: 240 });
+   let wrapper = $state(), trigger = $state();
+-  let panel, hoverTimer, closeTimer, pointerType = "", dismissed = false;
+-  const inside = node => !!node && (wrapper?.contains(node) || panel?.contains(node));
++  let panel, hoverTimer, pointerType = "", dismissed = false;
++  const inside = node => !!node && wrapper?.contains(node);
+   function place() {
+     if (trigger && panel) position = glyphPanelPosition(trigger.getBoundingClientRect(), panel.getBoundingClientRect(), { width: innerWidth, height: innerHeight });
+   }
+-  function close() {
+-    clearTimeout(hoverTimer); clearTimeout(closeTimer); open = false; inspect = false;
+-  }
++  function close() { clearTimeout(hoverTimer); open = false; armed = false; }
+   function reveal(touch = false) {
+     if (dismissed) return;
+-    clearTimeout(hoverTimer); clearTimeout(closeTimer);
+-    const request = new CustomEvent("bv-glyph-panel", { cancelable: true, detail: { id: panelId, inspect: touch } });
+-    if (!document.dispatchEvent(request)) return;
+-    inspect = touch; open = true;
++    clearTimeout(hoverTimer);
++    document.dispatchEvent(new CustomEvent("bv-glyph-panel", { detail: { id: panelId } }));
++    armed = touch; open = true;
+   }
+   function enter(event) {
++    if (event.pointerType === "touch") return;
+     pointerType = event.pointerType;
+-    clearTimeout(closeTimer);
+-    if (event.pointerType !== "touch" && !open) hoverTimer = setTimeout(() => reveal(), 180);
++    if (!dismissed && !open) hoverTimer = setTimeout(() => reveal(), 180);
+   }
+-  function leave() {
+-    clearTimeout(hoverTimer);
+-    if (inspect) return; // touch details stay until explicit action, outside tap or Escape
+-    closeTimer = setTimeout(() => { if (!inside(document.activeElement)) close(); }, 140);
++  function leave(event) {
++    if (event.pointerType === "touch" || (armed && event.pointerType !== "mouse")) return;
++    dismissed = false; close();
+   }
+   function focus(event) {
+-    if (!inside(event.relatedTarget)) dismissed = false;
+-    if (pointerType !== "touch" || event.target.matches?.(":focus-visible")) reveal();
++    if (pointerType !== "touch" && event.target.matches?.(":focus-visible")) { dismissed = false; reveal(); }
+   }
+   function blur(event) { if (!inside(event.relatedTarget)) { dismissed = false; close(); } }
+   function click(event) {
+     if (disabled) return;
+-    const touch = pointerType === "touch" || matchMedia("(hover: none), (pointer: coarse)").matches;
+-    pointerType = ""; // a later keyboard visit must not inherit this pointer's modality
+-    if (touchConfirm && touch) { dismissed = false; reveal(true); return; }
+-    close(); onclick?.(event);
++    const touch = isTooltipTap(event, pointerType, matchMedia("(hover: none)").matches);
++    pointerType = "";
++    if (touch && !(open && armed)) { dismissed = false; reveal(true); return; }
++    close(); dismissed = true; onclick?.(event);
+   }
+-  function confirm(event) { if (!disabled) { close(); dismissed = true; trigger?.focus({ preventScroll: true }); onclick?.(event); } }
+   function mountPanel(node) {
+     panel = node; document.body.append(node); place();
+     const observer = new ResizeObserver(place); observer.observe(node);
+@@ -58,40 +53,17 @@
+   onMount(() => {
+     const outside = event => { if (!inside(event.target)) { dismissed = false; close(); } };
+     const escape = event => { if (open && event.key === "Escape") { event.preventDefault(); event.stopPropagation(); dismissed = true; close(); } };
+-    const otherPanel = event => {
+-      if (event.detail.id === panelId) return;
+-      if (open && inspect && !event.detail.inspect) event.preventDefault();
+-      else close();
+-    };
+-    const move = event => {
+-      if (event.pointerType === "touch") return;
+-      // Include the 8px gap in the hover corridor, even during a slow crossing.
+-      const near = element => {
+-        const r = element?.getBoundingClientRect();
+-        return r && event.clientX >= r.left - 12 && event.clientX <= r.right + 12 && event.clientY >= r.top - 12 && event.clientY <= r.bottom + 12;
+-      };
+-      // Keep Escape effective while crossing neighbours in the same utility area.
+-      // Leaving that area permits a deliberate new hover visit.
+-      if (!open) {
+-        if (dismissed && !near(wrapper?.closest("[data-glyph-controls]") || wrapper)) dismissed = false;
+-        return;
+-      }
+-      if (inspect) return;
+-      clearTimeout(closeTimer);
+-      if (!near(wrapper) && !near(panel) && !inside(document.activeElement)) closeTimer = setTimeout(close, 140);
+-    };
++    const otherPanel = event => { if (event.detail.id !== panelId) close(); };
+     document.addEventListener("pointerdown", outside, true);
+     document.addEventListener("keydown", escape, true);
+     document.addEventListener("bv-glyph-panel", otherPanel);
+-    document.addEventListener("pointermove", move, true);
+-    window.addEventListener("resize", place); window.addEventListener("scroll", place, true);
++    window.addEventListener("resize", place); window.addEventListener("scroll", close, true);
+     return () => {
+-      clearTimeout(hoverTimer); clearTimeout(closeTimer);
++      clearTimeout(hoverTimer);
+       document.removeEventListener("pointerdown", outside, true);
+       document.removeEventListener("keydown", escape, true);
+       document.removeEventListener("bv-glyph-panel", otherPanel);
+-      document.removeEventListener("pointermove", move, true);
+-      window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true);
++      window.removeEventListener("resize", place); window.removeEventListener("scroll", close, true);
+     };
+   });
+ </script>
+@@ -115,21 +87,19 @@
+     <button type="button" bind:this={trigger} class="btn table-glyph-button" class:btn-secondary={variant === "secondary"} class:btn-danger={variant === "danger"}
+       class:has-amount={amount != null} class:has-label={showLabel} class:is-active={active || danger}
+       onclick={click} onpointerdown={event => { pointerType = event.pointerType; dismissed = false; }}
+-      aria-label={accessibleLabel} aria-describedby={open ? panelId : undefined} aria-expanded={open} aria-busy={busy || undefined}>
++      aria-label={accessibleLabel} aria-describedby={open ? panelId : undefined} aria-busy={busy || undefined}>
+       {@render face()}
+     </button>
+   </span>
+ {/if}
+ {#if open}
+-  <div use:mountPanel id={panelId} class="glyph-panel" role={inspect ? "dialog" : "tooltip"} aria-label={inspect ? panelTitle || label : undefined}
+-    style:left={`${position.left}px`} style:top={`${position.top}px`} style:width={`${position.width}px`}
+-    onpointerenter={() => clearTimeout(closeTimer)} onpointerleave={leave} onfocusin={() => clearTimeout(closeTimer)} onfocusout={blur}>
++  <div use:mountPanel id={panelId} class="glyph-panel" role="tooltip"
++    style:left={`${position.left}px`} style:top={`${position.top}px`} style:width={`${position.width}px`}>
+     <b>{panelTitle || label}</b>
+     {#if description || tooltip}<p>{description || tooltip}</p>{/if}
+     {#if stake != null}<div class="stake"><span>{stakeLabel}</span><span class="stake-amount"><Chip value={stake} size={16} />{Number(stake).toLocaleString()}</span></div>{/if}
+     {#if note}<p class="note">{note}</p>{/if}
+     {#if disabledReason}<p class="reason" role="status">{disabledReason}</p>{/if}
+-    {#if inspect && touchConfirm}<button type="button" class="btn panel-action" disabled={disabled} onclick={confirm}>{actionLabel || accessibleLabel}</button>{/if}
+   </div>
+ {/if}
+ 
+@@ -145,7 +115,7 @@
+   .amount, .stake-amount { font-variant-numeric: tabular-nums; }
+   .glyph-label { display: none; }
+   .glyph-control:focus-visible, .table-glyph-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+-  .glyph-panel { position: fixed; z-index: 1000; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 12px; max-height: calc(100dvh - 24px); overflow: auto; border-radius: var(--r-card); background: var(--surface); color: var(--text); box-shadow: var(--shadow-panel); font-size: 12px; line-height: 1.4; }
++  .glyph-panel { position: fixed; z-index: 1000; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 12px; max-height: calc(100dvh - 24px); overflow: hidden; pointer-events: none; border-radius: var(--r-card); background: color-mix(in srgb, var(--surface) 82%, transparent); backdrop-filter: blur(6px); color: var(--text); box-shadow: var(--shadow-panel); font-size: 12px; line-height: 1.4; }
+   .glyph-panel b { font-size: 13px; font-weight: 650; }
+   p { margin: 0; color: var(--muted); }
+   .note { font-size: 11px; }
+@@ -153,6 +123,5 @@
+   .stake, .stake-amount { display: flex; align-items: center; gap: 6px; }
+   .stake { justify-content: space-between; }
+   .stake-amount { font-weight: 650; }
+-  .panel-action { min-height: 44px; width: 100%; font-size: 12px; }
+   @media (hover: none), (pointer: coarse) { .table-glyph-button { width: 44px; height: 44px; padding: 9px; } .table-glyph-button.has-amount, .table-glyph-button.has-label { width: auto; } }
+ </style>
+--- a/src/lib/poker/components/TableGlyphPreview.svelte
++++ b/src/lib/poker/components/TableGlyphPreview.svelte
+@@ -22,7 +22,7 @@
+       <TableGlyphButton glyph="rebuy" label={tr("table.rebuy")} onclick={() => { rebuyOpen = !rebuyOpen; }} />
+     </div>
+     <div class="control-row">
+-      <TableGlyphButton glyph="bot-add" label={tr("table.addBot")} panelTitle={lc("Add bot")} description={lc("Seat a standard bot at this table.")} stake={100} stakeLabel={lc("Bot buy-in")} note={tr("table.botStakeHelp")} touchConfirm actionLabel={`${lc("Add bot")} · 100`} onclick={() => show(tr("table.addBot"))} />
++      <TableGlyphButton glyph="bot-add" label={tr("table.addBot")} panelTitle={lc("Add bot")} description={lc("Seat a standard bot at this table.")} stake={100} stakeLabel={lc("Bot buy-in")} note={tr("table.botStakeHelp")} onclick={() => show(tr("table.addBot"))} />
+       <TableGlyphButton glyph={voiceJoined ? "voice-leave" : "voice-join"} label={tr(voiceJoined ? "voice.leave" : "voice.join")} danger={voiceJoined} onclick={() => { voiceJoined = !voiceJoined; }} />
+       {#if voiceJoined}
+         <TableGlyphButton glyph={muted ? "mic-off" : "mic-on"} label={tr(muted ? "voice.unmute" : "voice.mute")} active={muted} onclick={() => { muted = !muted; }} />
+--- a/src/routes/table/[id]/+page.svelte
++++ b/src/routes/table/[id]/+page.svelte
+@@ -337,7 +337,7 @@
+           <div class="bot-controls">
+             {#if hasOpenSeat}
+               <TableGlyphButton glyph="bot-add" label={tr("table.addBot")} panelTitle={lc("Add bot")} description={lc("Seat a standard bot at this table.")}
+-                stake={botStake} stakeLabel={lc("Bot buy-in")} note={tr("table.botStakeHelp")} touchConfirm actionLabel={`${lc("Add bot")} · ${botStake.toLocaleString()}`}
++                stake={botStake} stakeLabel={lc("Bot buy-in")} note={tr("table.botStakeHelp")}
+                 onclick={addBot} disabled={!canAffordBot} disabledReason={!canAffordBot ? tr("table.insufficient") : null} />
+             {/if}
+             {#if removableBot}<TableGlyphButton glyph="bot-remove" label={lc("Remove bot")} description={lc("Remove {name} from this table.", { name: removableBot.name })} onclick={removeBot} />{/if}
