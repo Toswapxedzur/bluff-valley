@@ -10,3 +10,5 @@ Owner requested the three existing jokers before designing custom joker cards. T
 - license.txt:source-provided attribution/license notice. Chris Aguilar, copyright2011/2019, LGPL3.0; original project https://totalnonsense.com/open-source-vector-playing-cards/.
 
 Our local static/deck-parts/LICENSE.txt identifies this same artwork collection as the origin of the existing ranks/suits/court figures. This mirror’s color-happy edition is stated explicitly; no claim that it is the exact original downloaded archive. The author page advertises52 faces plus3 jokers. Main-site download currently exposes an unlock link; no access bypass used. Public mirror supplies all3.
+
+Card-size example:show-card-sizes.mjs renders King of hearts through the current composer and Card.svelte selection logic at representative42/82/108px widths. card-size-example.svg/png shows all at2× for inspection. Current code has formFor thresholds52/104 but Card.svelte selects renderSmall only for form1 and renderBoard for both larger forms. Thus only the smallest is simplified; board and large currently share full court/pip artwork. No runtime edits.
