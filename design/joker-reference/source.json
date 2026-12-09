@@ -1,0 +1,48 @@
+{
+  "author": "Chris Aguilar",
+  "source": "https://totalnonsense.com/open-source-vector-playing-cards/",
+  "mirror": "https://github.com/lemehmet/playing-cards",
+  "revision": "bf4b86916153bbd4b57bd1840e248b30ca37f8f8",
+  "edition": "color-happy",
+  "files": [
+    {
+      "path": "color-happy/j01.svg",
+      "url": "https://raw.githubusercontent.com/lemehmet/playing-cards/bf4b86916153bbd4b57bd1840e248b30ca37f8f8/color-happy/j01.svg",
+      "sha256": "78d5c18f7bafc8c87a56c2c4b8276170d28e2cdb4c32c5640fe6262c90486f4c",
+      "bytes": 273216,
+      "root": {
+        "viewBox": "0 0 63.000015 87.999992",
+        "height": "87.999992mm",
+        "width": "63.000015mm"
+      }
+    },
+    {
+      "path": "color-happy/j02.svg",
+      "url": "https://raw.githubusercontent.com/lemehmet/playing-cards/bf4b86916153bbd4b57bd1840e248b30ca37f8f8/color-happy/j02.svg",
+      "sha256": "cc49221a696d5a74d30e2622f41192aebb6b24a86aa98dc55f4803bcdcf617d9",
+      "bytes": 208844,
+      "root": {
+        "viewBox": "0 0 63.000015 87.999992",
+        "height": "87.999992mm",
+        "width": "63.000015mm"
+      }
+    },
+    {
+      "path": "color-happy/j03.svg",
+      "url": "https://raw.githubusercontent.com/lemehmet/playing-cards/bf4b86916153bbd4b57bd1840e248b30ca37f8f8/color-happy/j03.svg",
+      "sha256": "ac2f884b6596d26cbe22860f13fa91d56c252147352e665cbf23d07098e648a2",
+      "bytes": 226176,
+      "root": {
+        "viewBox": "0 0 63.000015 87.999992",
+        "height": "87.999992mm",
+        "width": "63.000015mm"
+      }
+    },
+    {
+      "path": "license.txt",
+      "url": "https://raw.githubusercontent.com/lemehmet/playing-cards/bf4b86916153bbd4b57bd1840e248b30ca37f8f8/license.txt",
+      "sha256": "00420c6e6c132d6dad9997ba6be87e474016accfaa9c02307fc97b35998c7c5c",
+      "bytes": 2960
+    }
+  ]
+}
