@@ -1,0 +1,133 @@
+{
+  "theme": {
+    "dark": {
+      "face": "#7488A4",
+      "grid": "#24354C",
+      "gridContrast": 3.435,
+      "stoneContrast": {
+        "blackHighlight": 1.529,
+        "blackMain": 3.128,
+        "blackLow": 4.802,
+        "ivoryHighlight": 3.409,
+        "ivoryMain": 2.989,
+        "ivoryLow": 2.435
+      }
+    },
+    "light": {
+      "face": "#78869A",
+      "grid": "#24354C",
+      "gridContrast": 3.361,
+      "stoneContrast": {
+        "blackHighlight": 1.496,
+        "blackMain": 3.06,
+        "blackLow": 4.698,
+        "ivoryHighlight": 3.484,
+        "ivoryMain": 3.055,
+        "ivoryLow": 2.488
+      }
+    }
+  },
+  "gridCounts": [
+    {
+      "theme": "dark",
+      "n": 9,
+      "vertical": 9,
+      "horizontal": 9,
+      "exactUnoccupiedIntersections": 72,
+      "stoneOccupiedIntersections": 8,
+      "antialiasedGrid": 1,
+      "weakestSampledGridContrast": 3.336,
+      "other": 0
+    },
+    {
+      "theme": "dark",
+      "n": 13,
+      "vertical": 13,
+      "horizontal": 13,
+      "exactUnoccupiedIntersections": 162,
+      "stoneOccupiedIntersections": 6,
+      "antialiasedGrid": 1,
+      "weakestSampledGridContrast": 3.336,
+      "other": 0
+    },
+    {
+      "theme": "dark",
+      "n": 19,
+      "vertical": 19,
+      "horizontal": 19,
+      "exactUnoccupiedIntersections": 149,
+      "stoneOccupiedIntersections": 6,
+      "antialiasedGrid": 206,
+      "weakestSampledGridContrast": 3.049,
+      "other": 0
+    },
+    {
+      "theme": "light",
+      "n": 9,
+      "vertical": 9,
+      "horizontal": 9,
+      "exactUnoccupiedIntersections": 72,
+      "stoneOccupiedIntersections": 8,
+      "antialiasedGrid": 1,
+      "weakestSampledGridContrast": 3.264,
+      "other": 0
+    },
+    {
+      "theme": "light",
+      "n": 13,
+      "vertical": 13,
+      "horizontal": 13,
+      "exactUnoccupiedIntersections": 162,
+      "stoneOccupiedIntersections": 6,
+      "antialiasedGrid": 1,
+      "weakestSampledGridContrast": 3.264,
+      "other": 0
+    },
+    {
+      "theme": "light",
+      "n": 19,
+      "vertical": 19,
+      "horizontal": 19,
+      "exactUnoccupiedIntersections": 149,
+      "stoneOccupiedIntersections": 6,
+      "antialiasedGrid": 206,
+      "weakestSampledGridContrast": 3.014,
+      "other": 0
+    }
+  ],
+  "sources": {
+    "black": {
+      "path": "design/round-stones/assets/08-black.svg",
+      "sha256": "7815f732c5d61b9dcc4b6eac54eea51a9a80030c0264075e36485fcfeee8417b",
+      "modifications": "ID namespace only; geometry and three fills preserved"
+    },
+    "ivory": {
+      "path": "design/round-stones/assets/08-ivory.svg",
+      "sha256": "f4689a66b793e7efb3972559fdd10017de08f4066a1480bfb6406e906ca80920",
+      "modifications": "ID namespace only; geometry and three fills preserved"
+    }
+  },
+  "stoneMainContrast": 9.349,
+  "geometry": {
+    "face": {
+      "x": 48,
+      "y": 48,
+      "width": 544,
+      "height": 544,
+      "radius": 27
+    },
+    "grid": {
+      "start": 104,
+      "end": 536,
+      "span": 432,
+      "formula": "step=432/(N-1)"
+    },
+    "stoneActualDiameterOverGridStep": 0.8708333333333335,
+    "normalizedFace": {
+      "x": 60,
+      "y": 72,
+      "width": 480,
+      "height": 480
+    }
+  }
+}

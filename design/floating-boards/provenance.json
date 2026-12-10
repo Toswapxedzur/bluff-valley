@@ -1,0 +1,28 @@
+{
+  "scope": "Design proposal only; no game or app integration",
+  "date": "2026-12-10",
+  "paletteAuthority": "src/app.css",
+  "paletteSourceSha256": "f8b872ed982b3bf78de8d17f70e76668d7fe85524cdeee9ebbd9d5c45f16a562",
+  "approvedStones": {
+    "black": {
+      "path": "design/round-stones/assets/08-black.svg",
+      "sha256": "7815f732c5d61b9dcc4b6eac54eea51a9a80030c0264075e36485fcfeee8417b"
+    },
+    "ivory": {
+      "path": "design/round-stones/assets/08-ivory.svg",
+      "sha256": "f4689a66b793e7efb3972559fdd10017de08f4066a1480bfb6406e906ca80920"
+    }
+  },
+  "artifacts": {
+    "comparison.png": "bf0fe0d164e278b732d30451acbd561ccbaf2cd493a1721346af26111e0df531",
+    "comparison.svg": "ade972aef57f5a74725c713ac7be6df37e50e6f37c5dc6252ffa89581cd520df",
+    "grid-sizes.png": "cfac57f3971a940d6a7c125b561e733d6e92d2cdbda3d5cb691e71d02ac7367b",
+    "grid-sizes.svg": "4235596baa18ccd380f0a52ffa6fb5e5ad3581c61da6bfc07f7730f0ea6aa080"
+  },
+  "gridLabels": "Number of lines / intersections per axis",
+  "sizes": [
+    9,
+    13,
+    19
+  ]
+}

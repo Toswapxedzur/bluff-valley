@@ -1,0 +1,86 @@
+[
+  {
+    "theme": "dark",
+    "n": 2,
+    "horizontalLines": 2,
+    "verticalLines": 2,
+    "intersections": 4
+  },
+  {
+    "theme": "dark",
+    "n": 5,
+    "horizontalLines": 5,
+    "verticalLines": 5,
+    "intersections": 25
+  },
+  {
+    "theme": "dark",
+    "n": 9,
+    "horizontalLines": 9,
+    "verticalLines": 9,
+    "intersections": 81
+  },
+  {
+    "theme": "dark",
+    "n": 13,
+    "horizontalLines": 13,
+    "verticalLines": 13,
+    "intersections": 169
+  },
+  {
+    "theme": "dark",
+    "n": 19,
+    "horizontalLines": 19,
+    "verticalLines": 19,
+    "intersections": 361
+  },
+  {
+    "theme": "dark",
+    "n": 27,
+    "horizontalLines": 27,
+    "verticalLines": 27,
+    "intersections": 729
+  },
+  {
+    "theme": "light",
+    "n": 2,
+    "horizontalLines": 2,
+    "verticalLines": 2,
+    "intersections": 4
+  },
+  {
+    "theme": "light",
+    "n": 5,
+    "horizontalLines": 5,
+    "verticalLines": 5,
+    "intersections": 25
+  },
+  {
+    "theme": "light",
+    "n": 9,
+    "horizontalLines": 9,
+    "verticalLines": 9,
+    "intersections": 81
+  },
+  {
+    "theme": "light",
+    "n": 13,
+    "horizontalLines": 13,
+    "verticalLines": 13,
+    "intersections": 169
+  },
+  {
+    "theme": "light",
+    "n": 19,
+    "horizontalLines": 19,
+    "verticalLines": 19,
+    "intersections": 361
+  },
+  {
+    "theme": "light",
+    "n": 27,
+    "horizontalLines": 27,
+    "verticalLines": 27,
+    "intersections": 729
+  }
+]
