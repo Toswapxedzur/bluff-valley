@@ -1,0 +1,37 @@
+{
+  "scope": "Design-only local repair of stone8 layer construction, plus soft cast shadow",
+  "shape": "M48 10C70 10 86 26 86 48C86 69 70 86 48 86C26 86 10 69 10 48C10 26 26 10 48 10Z",
+  "palettes": {
+    "black": {
+      "hi": "#6E685B",
+      "mid": "#3E3A31",
+      "lo": "#1C1A15"
+    },
+    "ivory": {
+      "hi": "#FBF8EF",
+      "mid": "#F1E9D3",
+      "lo": "#E1D3AD"
+    }
+  },
+  "shadow": {
+    "dx": 0,
+    "dy": 5,
+    "stdDeviation": 3,
+    "color": "#101925",
+    "opacity": 0.36,
+    "coordinateUnits": "96-unit original stone"
+  },
+  "originalSources": {
+    "black": "7815f732c5d61b9dcc4b6eac54eea51a9a80030c0264075e36485fcfeee8417b",
+    "ivory": "f4689a66b793e7efb3972559fdd10017de08f4066a1480bfb6406e906ca80920"
+  },
+  "outputs": {
+    "preview": "efd3f2fa3db5c9ab46acf27b15e4ba0959fc3a29a6d91c2c6444b9214c5faacd",
+    "detail": "7eeb4e2b4804d54ca021c4110ceaadc3cdf28551a581e26a9df02318c20c7473",
+    "edge-check": "79bc6fa46de392ed58e61c1d7537b5862f15f4e53a231625893b4294596dda01",
+    "black-face": "aa6b04e0a09662fe59b8e640eb29a840cf27deb600bedd446132afa11253ceb9",
+    "ivory-face": "701b0ce1fd41bb13aa68f6659cd739d917210a1b6c1909bfe8f46c0214820a2a",
+    "black-shadow": "92b0a76a79f2cd6b442bf6a50a55d4095a8c3a168b30ad073a87c601eb14f184",
+    "ivory-shadow": "b86e0c8b17cd74affe5a64bf921bd26096254af92019eb9f729459e901aa7b78"
+  }
+}

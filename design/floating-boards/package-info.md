@@ -9,6 +9,7 @@ Owner request, December10: abandon the wooden-board direction and propose a scal
 - `grid-sizes.svg/png`: A's9/13/19-line study at the same420-unit board footprint in both themes.
 - `render.mjs`: grid-size renderer and comparison assembler. Run `node design/floating-boards/render.mjs --comparison` after generating all three explorations. Uses existing Sharp; no installs or browser services required.
 - `provenance.json`: SHA256 receipt for final sheets, exact approved stone inputs and the palette source read for this proposal.
+- `stone-shadow/`: later owner-requested clean-edge stone revision with soft cast shadows, shown on C's board. This supersedes the stone treatment in the initial comparison, without selecting a board variant.
 
 Palette authority is this checkout's `src/app.css`; exact approved stone sources are `design/round-stones/assets/08-black.svg` and `08-ivory.svg`. Fixed stone geometry and three-tone shading are maintained. Any derived surface colors are documented by the corresponding exploration.
 
