@@ -1,0 +1,342 @@
+[
+  {
+    "number": 1,
+    "key": "smooth-lens-1",
+    "color": "black",
+    "file": "assets/01-black.svg",
+    "colors": [
+      "#1C1A15",
+      "#3E3A31",
+      "#6E685B"
+    ],
+    "solidPixels": 4803,
+    "solidTonePixelsAt24": [
+      58,
+      129,
+      26
+    ]
+  },
+  {
+    "number": 1,
+    "key": "smooth-lens-1",
+    "color": "ivory",
+    "file": "assets/01-ivory.svg",
+    "colors": [
+      "#E1D3AD",
+      "#F1E9D3",
+      "#FBF8EF"
+    ],
+    "solidPixels": 4803,
+    "solidTonePixelsAt24": [
+      58,
+      129,
+      26
+    ]
+  },
+  {
+    "number": 2,
+    "key": "smooth-lens-2",
+    "color": "black",
+    "file": "assets/02-black.svg",
+    "colors": [
+      "#1C1A15",
+      "#3E3A31",
+      "#6E685B"
+    ],
+    "solidPixels": 3918,
+    "solidTonePixelsAt24": [
+      27,
+      115,
+      26
+    ]
+  },
+  {
+    "number": 2,
+    "key": "smooth-lens-2",
+    "color": "ivory",
+    "file": "assets/02-ivory.svg",
+    "colors": [
+      "#E1D3AD",
+      "#F1E9D3",
+      "#FBF8EF"
+    ],
+    "solidPixels": 3918,
+    "solidTonePixelsAt24": [
+      27,
+      114,
+      25
+    ]
+  },
+  {
+    "number": 3,
+    "key": "smooth-lens-3",
+    "color": "black",
+    "file": "assets/03-black.svg",
+    "colors": [
+      "#1C1A15",
+      "#3E3A31",
+      "#6E685B"
+    ],
+    "solidPixels": 4810,
+    "solidTonePixelsAt24": [
+      72,
+      115,
+      25
+    ]
+  },
+  {
+    "number": 3,
+    "key": "smooth-lens-3",
+    "color": "ivory",
+    "file": "assets/03-ivory.svg",
+    "colors": [
+      "#E1D3AD",
+      "#F1E9D3",
+      "#FBF8EF"
+    ],
+    "solidPixels": 4810,
+    "solidTonePixelsAt24": [
+      70,
+      114,
+      24
+    ]
+  },
+  {
+    "number": 4,
+    "key": "smooth-lens-4",
+    "color": "black",
+    "file": "assets/04-black.svg",
+    "colors": [
+      "#1C1A15",
+      "#3E3A31",
+      "#6E685B"
+    ],
+    "solidPixels": 4672,
+    "solidTonePixelsAt24": [
+      36,
+      115,
+      53
+    ]
+  },
+  {
+    "number": 4,
+    "key": "smooth-lens-4",
+    "color": "ivory",
+    "file": "assets/04-ivory.svg",
+    "colors": [
+      "#E1D3AD",
+      "#F1E9D3",
+      "#FBF8EF"
+    ],
+    "solidPixels": 4672,
+    "solidTonePixelsAt24": [
+      36,
+      115,
+      53
+    ]
+  },
+  {
+    "number": 5,
+    "key": "flat-lens",
+    "color": "black",
+    "file": "assets/05-black.svg",
+    "colors": [
+      "#1C1A15",
+      "#3E3A31",
+      "#6E685B"
+    ],
+    "solidPixels": 3830,
+    "solidTonePixelsAt24": [
+      59,
+      85,
+      21
+    ]
+  },
+  {
+    "number": 5,
+    "key": "flat-lens",
+    "color": "ivory",
+    "file": "assets/05-ivory.svg",
+    "colors": [
+      "#E1D3AD",
+      "#F1E9D3",
+      "#FBF8EF"
+    ],
+    "solidPixels": 3830,
+    "solidTonePixelsAt24": [
+      60,
+      83,
+      21
+    ]
+  },
+  {
+    "number": 6,
+    "key": "soft-bevel",
+    "color": "black",
+    "file": "assets/06-black.svg",
+    "colors": [
+      "#1C1A15",
+      "#3E3A31",
+      "#6E685B"
+    ],
+    "solidPixels": 4498,
+    "solidTonePixelsAt24": [
+      84,
+      103,
+      20
+    ]
+  },
+  {
+    "number": 6,
+    "key": "soft-bevel",
+    "color": "ivory",
+    "file": "assets/06-ivory.svg",
+    "colors": [
+      "#E1D3AD",
+      "#F1E9D3",
+      "#FBF8EF"
+    ],
+    "solidPixels": 4498,
+    "solidTonePixelsAt24": [
+      83,
+      103,
+      20
+    ]
+  },
+  {
+    "number": 7,
+    "key": "round-cushion",
+    "color": "black",
+    "file": "assets/07-black.svg",
+    "colors": [
+      "#1C1A15",
+      "#3E3A31",
+      "#6E685B"
+    ],
+    "solidPixels": 4778,
+    "solidTonePixelsAt24": [
+      93,
+      79,
+      36
+    ]
+  },
+  {
+    "number": 7,
+    "key": "round-cushion",
+    "color": "ivory",
+    "file": "assets/07-ivory.svg",
+    "colors": [
+      "#E1D3AD",
+      "#F1E9D3",
+      "#FBF8EF"
+    ],
+    "solidPixels": 4778,
+    "solidTonePixelsAt24": [
+      93,
+      76,
+      36
+    ]
+  },
+  {
+    "number": 8,
+    "key": "crescent-dome",
+    "color": "black",
+    "file": "assets/08-black.svg",
+    "colors": [
+      "#1C1A15",
+      "#3E3A31",
+      "#6E685B"
+    ],
+    "solidPixels": 4610,
+    "solidTonePixelsAt24": [
+      38,
+      144,
+      29
+    ]
+  },
+  {
+    "number": 8,
+    "key": "crescent-dome",
+    "color": "ivory",
+    "file": "assets/08-ivory.svg",
+    "colors": [
+      "#E1D3AD",
+      "#F1E9D3",
+      "#FBF8EF"
+    ],
+    "solidPixels": 4610,
+    "solidTonePixelsAt24": [
+      38,
+      143,
+      29
+    ]
+  },
+  {
+    "number": 9,
+    "key": "swept-crown",
+    "color": "black",
+    "file": "assets/09-black.svg",
+    "colors": [
+      "#1C1A15",
+      "#3E3A31",
+      "#6E685B"
+    ],
+    "solidPixels": 4606,
+    "solidTonePixelsAt24": [
+      75,
+      103,
+      33
+    ]
+  },
+  {
+    "number": 9,
+    "key": "swept-crown",
+    "color": "ivory",
+    "file": "assets/09-ivory.svg",
+    "colors": [
+      "#E1D3AD",
+      "#F1E9D3",
+      "#FBF8EF"
+    ],
+    "solidPixels": 4606,
+    "solidTonePixelsAt24": [
+      75,
+      103,
+      33
+    ]
+  },
+  {
+    "number": 10,
+    "key": "raised-lens",
+    "color": "black",
+    "file": "assets/10-black.svg",
+    "colors": [
+      "#1C1A15",
+      "#3E3A31",
+      "#6E685B"
+    ],
+    "solidPixels": 4472,
+    "solidTonePixelsAt24": [
+      107,
+      68,
+      24
+    ]
+  },
+  {
+    "number": 10,
+    "key": "raised-lens",
+    "color": "ivory",
+    "file": "assets/10-ivory.svg",
+    "colors": [
+      "#E1D3AD",
+      "#F1E9D3",
+      "#FBF8EF"
+    ],
+    "solidPixels": 4472,
+    "solidTonePixelsAt24": [
+      107,
+      69,
+      24
+    ]
+  }
+]

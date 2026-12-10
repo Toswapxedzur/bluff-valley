@@ -1,0 +1,290 @@
+[
+  {
+    "number": 8,
+    "family": "black",
+    "size": 96,
+    "bounds": [
+      10,
+      10,
+      85,
+      85
+    ],
+    "solidTonePixels": {
+      "#6E685B": 813,
+      "#3E3A31": 2731,
+      "#1C1A15": 702
+    }
+  },
+  {
+    "number": 8,
+    "family": "black",
+    "size": 48,
+    "bounds": [
+      5,
+      5,
+      42,
+      42
+    ],
+    "solidTonePixels": {
+      "#6E685B": 184,
+      "#3E3A31": 642,
+      "#1C1A15": 154
+    }
+  },
+  {
+    "number": 8,
+    "family": "black",
+    "size": 24,
+    "bounds": [
+      2,
+      2,
+      21,
+      21
+    ],
+    "solidTonePixels": {
+      "#6E685B": 38,
+      "#3E3A31": 144,
+      "#1C1A15": 29
+    }
+  },
+  {
+    "number": 8,
+    "family": "ivory",
+    "size": 96,
+    "bounds": [
+      10,
+      10,
+      85,
+      85
+    ],
+    "solidTonePixels": {
+      "#FBF8EF": 814,
+      "#F1E9D3": 2727,
+      "#E1D3AD": 701
+    }
+  },
+  {
+    "number": 8,
+    "family": "ivory",
+    "size": 48,
+    "bounds": [
+      5,
+      5,
+      42,
+      42
+    ],
+    "solidTonePixels": {
+      "#FBF8EF": 186,
+      "#F1E9D3": 642,
+      "#E1D3AD": 153
+    }
+  },
+  {
+    "number": 8,
+    "family": "ivory",
+    "size": 24,
+    "bounds": [
+      2,
+      2,
+      21,
+      21
+    ],
+    "solidTonePixels": {
+      "#FBF8EF": 38,
+      "#F1E9D3": 143,
+      "#E1D3AD": 29
+    }
+  },
+  {
+    "number": 9,
+    "family": "black",
+    "size": 96,
+    "bounds": [
+      9,
+      11,
+      86,
+      84
+    ],
+    "solidTonePixels": {
+      "#6E685B": 1431,
+      "#3E3A31": 2018,
+      "#1C1A15": 805
+    }
+  },
+  {
+    "number": 9,
+    "family": "black",
+    "size": 48,
+    "bounds": [
+      4,
+      5,
+      43,
+      42
+    ],
+    "solidTonePixels": {
+      "#6E685B": 339,
+      "#3E3A31": 473,
+      "#1C1A15": 179
+    }
+  },
+  {
+    "number": 9,
+    "family": "black",
+    "size": 24,
+    "bounds": [
+      2,
+      2,
+      21,
+      21
+    ],
+    "solidTonePixels": {
+      "#6E685B": 75,
+      "#3E3A31": 103,
+      "#1C1A15": 33
+    }
+  },
+  {
+    "number": 9,
+    "family": "ivory",
+    "size": 96,
+    "bounds": [
+      9,
+      11,
+      86,
+      84
+    ],
+    "solidTonePixels": {
+      "#FBF8EF": 1431,
+      "#F1E9D3": 2016,
+      "#E1D3AD": 804
+    }
+  },
+  {
+    "number": 9,
+    "family": "ivory",
+    "size": 48,
+    "bounds": [
+      4,
+      5,
+      43,
+      42
+    ],
+    "solidTonePixels": {
+      "#FBF8EF": 339,
+      "#F1E9D3": 474,
+      "#E1D3AD": 179
+    }
+  },
+  {
+    "number": 9,
+    "family": "ivory",
+    "size": 24,
+    "bounds": [
+      2,
+      2,
+      21,
+      21
+    ],
+    "solidTonePixels": {
+      "#FBF8EF": 75,
+      "#F1E9D3": 103,
+      "#E1D3AD": 33
+    }
+  },
+  {
+    "number": 10,
+    "family": "black",
+    "size": 96,
+    "bounds": [
+      9,
+      12,
+      86,
+      83
+    ],
+    "solidTonePixels": {
+      "#6E685B": 2025,
+      "#3E3A31": 1456,
+      "#1C1A15": 641
+    }
+  },
+  {
+    "number": 10,
+    "family": "black",
+    "size": 48,
+    "bounds": [
+      4,
+      6,
+      43,
+      41
+    ],
+    "solidTonePixels": {
+      "#6E685B": 483,
+      "#3E3A31": 337,
+      "#1C1A15": 136
+    }
+  },
+  {
+    "number": 10,
+    "family": "black",
+    "size": 24,
+    "bounds": [
+      2,
+      3,
+      21,
+      20
+    ],
+    "solidTonePixels": {
+      "#6E685B": 107,
+      "#3E3A31": 68,
+      "#1C1A15": 24
+    }
+  },
+  {
+    "number": 10,
+    "family": "ivory",
+    "size": 96,
+    "bounds": [
+      9,
+      12,
+      86,
+      83
+    ],
+    "solidTonePixels": {
+      "#FBF8EF": 2021,
+      "#F1E9D3": 1454,
+      "#E1D3AD": 641
+    }
+  },
+  {
+    "number": 10,
+    "family": "ivory",
+    "size": 48,
+    "bounds": [
+      4,
+      6,
+      43,
+      41
+    ],
+    "solidTonePixels": {
+      "#FBF8EF": 482,
+      "#F1E9D3": 336,
+      "#E1D3AD": 136
+    }
+  },
+  {
+    "number": 10,
+    "family": "ivory",
+    "size": 24,
+    "bounds": [
+      2,
+      3,
+      21,
+      20
+    ],
+    "solidTonePixels": {
+      "#FBF8EF": 107,
+      "#F1E9D3": 69,
+      "#E1D3AD": 24
+    }
+  }
+]

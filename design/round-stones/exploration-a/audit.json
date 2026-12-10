@@ -1,0 +1,426 @@
+[
+  {
+    "number": 1,
+    "family": "black",
+    "fills": [
+      "#1C1A15",
+      "#3E3A31",
+      "#6E685B"
+    ],
+    "scales": [
+      {
+        "size": 96,
+        "opaqueTonePixels": {
+          "hi": 1204,
+          "mid": 2480,
+          "lo": 719
+        },
+        "alphaBounds": [
+          8,
+          10,
+          87,
+          85
+        ]
+      },
+      {
+        "size": 48,
+        "opaqueTonePixels": {
+          "hi": 277,
+          "mid": 586,
+          "lo": 148
+        },
+        "alphaBounds": [
+          4,
+          5,
+          43,
+          42
+        ]
+      },
+      {
+        "size": 24,
+        "opaqueTonePixels": {
+          "hi": 58,
+          "mid": 129,
+          "lo": 26
+        },
+        "alphaBounds": [
+          2,
+          2,
+          21,
+          21
+        ]
+      }
+    ]
+  },
+  {
+    "number": 1,
+    "family": "ivory",
+    "fills": [
+      "#E1D3AD",
+      "#F1E9D3",
+      "#FBF8EF"
+    ],
+    "scales": [
+      {
+        "size": 96,
+        "opaqueTonePixels": {
+          "hi": 1206,
+          "mid": 2481,
+          "lo": 717
+        },
+        "alphaBounds": [
+          8,
+          10,
+          87,
+          85
+        ]
+      },
+      {
+        "size": 48,
+        "opaqueTonePixels": {
+          "hi": 278,
+          "mid": 585,
+          "lo": 147
+        },
+        "alphaBounds": [
+          4,
+          5,
+          43,
+          42
+        ]
+      },
+      {
+        "size": 24,
+        "opaqueTonePixels": {
+          "hi": 58,
+          "mid": 129,
+          "lo": 26
+        },
+        "alphaBounds": [
+          2,
+          2,
+          21,
+          21
+        ]
+      }
+    ]
+  },
+  {
+    "number": 2,
+    "family": "black",
+    "fills": [
+      "#1C1A15",
+      "#3E3A31",
+      "#6E685B"
+    ],
+    "scales": [
+      {
+        "size": 96,
+        "opaqueTonePixels": {
+          "hi": 642,
+          "mid": 2220,
+          "lo": 691
+        },
+        "alphaBounds": [
+          8,
+          19,
+          87,
+          80
+        ]
+      },
+      {
+        "size": 48,
+        "opaqueTonePixels": {
+          "hi": 142,
+          "mid": 527,
+          "lo": 144
+        },
+        "alphaBounds": [
+          4,
+          9,
+          43,
+          40
+        ]
+      },
+      {
+        "size": 24,
+        "opaqueTonePixels": {
+          "hi": 27,
+          "mid": 115,
+          "lo": 26
+        },
+        "alphaBounds": [
+          2,
+          4,
+          21,
+          20
+        ]
+      }
+    ]
+  },
+  {
+    "number": 2,
+    "family": "ivory",
+    "fills": [
+      "#E1D3AD",
+      "#F1E9D3",
+      "#FBF8EF"
+    ],
+    "scales": [
+      {
+        "size": 96,
+        "opaqueTonePixels": {
+          "hi": 639,
+          "mid": 2220,
+          "lo": 691
+        },
+        "alphaBounds": [
+          8,
+          19,
+          87,
+          80
+        ]
+      },
+      {
+        "size": 48,
+        "opaqueTonePixels": {
+          "hi": 145,
+          "mid": 524,
+          "lo": 144
+        },
+        "alphaBounds": [
+          4,
+          9,
+          43,
+          40
+        ]
+      },
+      {
+        "size": 24,
+        "opaqueTonePixels": {
+          "hi": 27,
+          "mid": 114,
+          "lo": 25
+        },
+        "alphaBounds": [
+          2,
+          4,
+          21,
+          20
+        ]
+      }
+    ]
+  },
+  {
+    "number": 3,
+    "family": "black",
+    "fills": [
+      "#1C1A15",
+      "#3E3A31",
+      "#6E685B"
+    ],
+    "scales": [
+      {
+        "size": 96,
+        "opaqueTonePixels": {
+          "hi": 1457,
+          "mid": 2224,
+          "lo": 726
+        },
+        "alphaBounds": [
+          9,
+          9,
+          86,
+          86
+        ]
+      },
+      {
+        "size": 48,
+        "opaqueTonePixels": {
+          "hi": 337,
+          "mid": 523,
+          "lo": 155
+        },
+        "alphaBounds": [
+          4,
+          4,
+          43,
+          43
+        ]
+      },
+      {
+        "size": 24,
+        "opaqueTonePixels": {
+          "hi": 72,
+          "mid": 115,
+          "lo": 25
+        },
+        "alphaBounds": [
+          2,
+          2,
+          21,
+          21
+        ]
+      }
+    ]
+  },
+  {
+    "number": 3,
+    "family": "ivory",
+    "fills": [
+      "#E1D3AD",
+      "#F1E9D3",
+      "#FBF8EF"
+    ],
+    "scales": [
+      {
+        "size": 96,
+        "opaqueTonePixels": {
+          "hi": 1453,
+          "mid": 2222,
+          "lo": 722
+        },
+        "alphaBounds": [
+          9,
+          9,
+          86,
+          86
+        ]
+      },
+      {
+        "size": 48,
+        "opaqueTonePixels": {
+          "hi": 336,
+          "mid": 522,
+          "lo": 153
+        },
+        "alphaBounds": [
+          4,
+          4,
+          43,
+          43
+        ]
+      },
+      {
+        "size": 24,
+        "opaqueTonePixels": {
+          "hi": 70,
+          "mid": 114,
+          "lo": 24
+        },
+        "alphaBounds": [
+          2,
+          2,
+          21,
+          21
+        ]
+      }
+    ]
+  },
+  {
+    "number": 4,
+    "family": "black",
+    "fills": [
+      "#1C1A15",
+      "#3E3A31",
+      "#6E685B"
+    ],
+    "scales": [
+      {
+        "size": 96,
+        "opaqueTonePixels": {
+          "hi": 811,
+          "mid": 2207,
+          "lo": 1283
+        },
+        "alphaBounds": [
+          8,
+          12,
+          87,
+          85
+        ]
+      },
+      {
+        "size": 48,
+        "opaqueTonePixels": {
+          "hi": 182,
+          "mid": 519,
+          "lo": 284
+        },
+        "alphaBounds": [
+          4,
+          6,
+          43,
+          42
+        ]
+      },
+      {
+        "size": 24,
+        "opaqueTonePixels": {
+          "hi": 36,
+          "mid": 115,
+          "lo": 53
+        },
+        "alphaBounds": [
+          2,
+          3,
+          21,
+          21
+        ]
+      }
+    ]
+  },
+  {
+    "number": 4,
+    "family": "ivory",
+    "fills": [
+      "#E1D3AD",
+      "#F1E9D3",
+      "#FBF8EF"
+    ],
+    "scales": [
+      {
+        "size": 96,
+        "opaqueTonePixels": {
+          "hi": 817,
+          "mid": 2201,
+          "lo": 1283
+        },
+        "alphaBounds": [
+          8,
+          12,
+          87,
+          85
+        ]
+      },
+      {
+        "size": 48,
+        "opaqueTonePixels": {
+          "hi": 182,
+          "mid": 517,
+          "lo": 284
+        },
+        "alphaBounds": [
+          4,
+          6,
+          43,
+          42
+        ]
+      },
+      {
+        "size": 24,
+        "opaqueTonePixels": {
+          "hi": 36,
+          "mid": 115,
+          "lo": 53
+        },
+        "alphaBounds": [
+          2,
+          3,
+          21,
+          21
+        ]
+      }
+    ]
+  }
+]
