@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<defs><clipPath id="c10"><rect x="16" y="16" width="480" height="480" rx="15"/></clipPath></defs>
+<rect x="16" y="24" width="480" height="480" rx="15" fill="#B69A6B"/>
+<rect x="16" y="16" width="480" height="480" rx="15" fill="#E0C393"/>
+<g clip-path="url(#c10)" fill="#D5B583">
+<path d="M-24 512C15 229 119 36 246 21C387 6 473 258 527 512H499C452 282 372 54 247 55C135 56 42 260 5 512Z"/>
+<path d="M70 512C97 334 163 145 253 134C347 122 410 326 444 512H419C387 345 333 165 254 167C176 170 122 354 98 512Z"/>
+<path d="M170 512C192 400 223 275 268 269C314 263 338 402 361 512H335C316 414 295 300 268 303C241 305 214 419 195 512Z"/>
+<path fill="#E7CFA5" d="M28 512C55 283 142 81 246 72C359 62 436 285 475 512H457C421 309 347 99 247 106C154 113 80 308 48 512Z"/>
+</g><g stroke="#3E3A31" stroke-width="2.8" stroke-linecap="round"><path d="M64 64H448 M64 64V448"/><path d="M64 112H448 M112 64V448"/><path d="M64 160H448 M160 64V448"/><path d="M64 208H448 M208 64V448"/><path d="M64 256H448 M256 64V448"/><path d="M64 304H448 M304 64V448"/><path d="M64 352H448 M352 64V448"/><path d="M64 400H448 M400 64V448"/><path d="M64 448H448 M448 64V448"/></g></svg>

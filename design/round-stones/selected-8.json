@@ -1,0 +1,12 @@
+{
+  "ownerFeedback": "like 8",
+  "date": "2026-12-10",
+  "sourceRevision": "655d9d2",
+  "number": 8,
+  "key": "crescent-dome",
+  "status": "preferred design direction; no implementation",
+  "files": {
+    "assets/08-black.svg": "7815f732c5d61b9dcc4b6eac54eea51a9a80030c0264075e36485fcfeee8417b",
+    "assets/08-ivory.svg": "f4689a66b793e7efb3972559fdd10017de08f4066a1480bfb6406e906ca80920"
+  }
+}

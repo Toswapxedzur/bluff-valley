@@ -1,0 +1,172 @@
+[
+  {
+    "number": 1,
+    "key": "flowing-maple",
+    "label": "Flowing maple",
+    "file": "assets/01.svg",
+    "verticalLines": 9,
+    "horizontalLines": 9,
+    "intersections": 81,
+    "renderedCharcoalIntersections": 81,
+    "grid": {
+      "from": 64,
+      "to": 448,
+      "step": 48,
+      "color": "#3E3A31",
+      "strokeWidth": 3.2
+    }
+  },
+  {
+    "number": 2,
+    "key": "quarter-ash",
+    "label": "Quarter-sawn ash",
+    "file": "assets/02.svg",
+    "verticalLines": 9,
+    "horizontalLines": 9,
+    "intersections": 81,
+    "renderedCharcoalIntersections": 81,
+    "grid": {
+      "from": 64,
+      "to": 448,
+      "step": 48,
+      "color": "#3E3A31",
+      "strokeWidth": 3.2
+    }
+  },
+  {
+    "number": 3,
+    "key": "honey-cathedral",
+    "label": "Honey cathedral",
+    "file": "assets/03.svg",
+    "verticalLines": 9,
+    "horizontalLines": 9,
+    "intersections": 81,
+    "renderedCharcoalIntersections": 81,
+    "grid": {
+      "from": 64,
+      "to": 448,
+      "step": 48,
+      "color": "#3E3A31",
+      "strokeWidth": 3.2
+    }
+  },
+  {
+    "number": 4,
+    "key": "laminated-ash",
+    "label": "Laminated ash",
+    "file": "assets/04.svg",
+    "verticalLines": 9,
+    "horizontalLines": 9,
+    "intersections": 81,
+    "renderedCharcoalIntersections": 81,
+    "grid": {
+      "from": 64,
+      "to": 448,
+      "step": 48,
+      "color": "#3E3A31",
+      "strokeWidth": 3.2
+    }
+  },
+  {
+    "number": 5,
+    "key": "upright-bamboo",
+    "label": "Upright bamboo",
+    "file": "assets/05.svg",
+    "verticalLines": 9,
+    "horizontalLines": 9,
+    "intersections": 81,
+    "renderedCharcoalIntersections": 81,
+    "grid": {
+      "from": 64,
+      "to": 448,
+      "step": 48,
+      "color": "#3E3A31",
+      "strokeWidth": 3.2
+    }
+  },
+  {
+    "number": 6,
+    "key": "diagonal-laminate",
+    "label": "Diagonal laminate",
+    "file": "assets/06.svg",
+    "verticalLines": 9,
+    "horizontalLines": 9,
+    "intersections": 81,
+    "renderedCharcoalIntersections": 81,
+    "grid": {
+      "from": 64,
+      "to": 448,
+      "step": 48,
+      "color": "#3E3A31",
+      "strokeWidth": 3.2
+    }
+  },
+  {
+    "number": 7,
+    "key": "broad-edge-grain",
+    "label": "Broad edge grain",
+    "file": "assets/07.svg",
+    "verticalLines": 9,
+    "horizontalLines": 9,
+    "intersections": 81,
+    "renderedCharcoalIntersections": 81,
+    "grid": {
+      "from": 64,
+      "to": 448,
+      "step": 48,
+      "color": "#3E3A31",
+      "strokeWidth": 3.2
+    }
+  },
+  {
+    "number": 8,
+    "key": "flowing-maple",
+    "label": "Flowing maple",
+    "file": "assets/08.svg",
+    "verticalLines": 9,
+    "horizontalLines": 9,
+    "intersections": 81,
+    "renderedCharcoalIntersections": 81,
+    "grid": {
+      "from": 64,
+      "to": 448,
+      "step": 48,
+      "color": "#3E3A31",
+      "strokeWidth": 3.2
+    }
+  },
+  {
+    "number": 9,
+    "key": "quarter-sawn-honey",
+    "label": "Quarter-sawn honey",
+    "file": "assets/09.svg",
+    "verticalLines": 9,
+    "horizontalLines": 9,
+    "intersections": 81,
+    "renderedCharcoalIntersections": 81,
+    "grid": {
+      "from": 64,
+      "to": 448,
+      "step": 48,
+      "color": "#3E3A31",
+      "strokeWidth": 3.2
+    }
+  },
+  {
+    "number": 10,
+    "key": "cathedral-ash",
+    "label": "Cathedral ash",
+    "file": "assets/10.svg",
+    "verticalLines": 9,
+    "horizontalLines": 9,
+    "intersections": 81,
+    "renderedCharcoalIntersections": 81,
+    "grid": {
+      "from": 64,
+      "to": 448,
+      "step": 48,
+      "color": "#3E3A31",
+      "strokeWidth": 3.2
+    }
+  }
+]
