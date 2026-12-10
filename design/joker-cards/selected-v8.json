@@ -1,0 +1,15 @@
+{
+  "ownerDecision": "Store this version",
+  "date": "2026-12-10",
+  "revision": "31c18f6",
+  "status": "selected design; implementer integration separate",
+  "lettering": "JK on both sizes; diagonal group on small, upper-left column with jester on full",
+  "files": {
+    "black-small.svg": "9ed28a508302f0fc22f515a172dea5c92fcc266f2b102568ee26b7213d0dddbc",
+    "red-small.svg": "9f1082177ef0fab836abca312304cd2d19559ee15225e85eabbae12ee70b5b68",
+    "black-big.svg": "6b7a2b036bee06a72b55c3bfda0204728dbaa041b0b18ef15cfe2acb9aaf333d",
+    "red-big.svg": "5064ca73a1347f1fb7c39ebb424b96e50f5ffad6bf90676b4f7672b3b5432f41",
+    "preview-v8.png": "a57a7387e71088b9862901519e8f48aef9e035b178cda09cf6abd268839446e8",
+    "normal-comparison-v8.png": "ded93bab15618bc78fac15275c6565fa593cbd2447f1a99dc9acaa1376a8f838"
+  }
+}
