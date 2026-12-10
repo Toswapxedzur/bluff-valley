@@ -1,0 +1,89 @@
+{
+  "version": 7,
+  "checks": [
+    {
+      "color": "black",
+      "size": "small",
+      "width": 32,
+      "height": 42,
+      "inkPixels": 197
+    },
+    {
+      "color": "black",
+      "size": "small",
+      "width": 42,
+      "height": 55,
+      "inkPixels": 332
+    },
+    {
+      "color": "black",
+      "size": "small",
+      "width": 52,
+      "height": 68,
+      "inkPixels": 516
+    },
+    {
+      "color": "black",
+      "size": "big",
+      "width": 62,
+      "height": 81,
+      "inkPixels": 635
+    },
+    {
+      "color": "black",
+      "size": "big",
+      "width": 82,
+      "height": 107,
+      "inkPixels": 890
+    },
+    {
+      "color": "black",
+      "size": "big",
+      "width": 108,
+      "height": 140,
+      "inkPixels": 1509
+    },
+    {
+      "color": "red",
+      "size": "small",
+      "width": 32,
+      "height": 42,
+      "inkPixels": 194
+    },
+    {
+      "color": "red",
+      "size": "small",
+      "width": 42,
+      "height": 55,
+      "inkPixels": 330
+    },
+    {
+      "color": "red",
+      "size": "small",
+      "width": 52,
+      "height": 68,
+      "inkPixels": 512
+    },
+    {
+      "color": "red",
+      "size": "big",
+      "width": 62,
+      "height": 81,
+      "inkPixels": 683
+    },
+    {
+      "color": "red",
+      "size": "big",
+      "width": 82,
+      "height": 107,
+      "inkPixels": 980
+    },
+    {
+      "color": "red",
+      "size": "big",
+      "width": 108,
+      "height": 140,
+      "inkPixels": 1623
+    }
+  ]
+}
