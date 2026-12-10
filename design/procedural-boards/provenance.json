@@ -1,0 +1,11 @@
+{
+  "method": "seeded analytic growth fields and coherent noise",
+  "woodTextureImageInputs": [],
+  "sources": {
+    "exploration-a/materials.mjs": "fb7f7aece4022233ee4a3deca02da9644b0f46d4a33c7674bc5e52ed461bcf2c",
+    "exploration-b/materials.mjs": "73434e91ad0be947fa0fa6d192ec92a18245655f47ab8e5421ebf7f47e31af69",
+    "exploration-c/materials.mjs": "556d10c2753201236a6ebd7fbb7c631c76beda3f52a32ec06e0cc32dabab6a1f"
+  },
+  "approvedStoneSource": "../round-stones/exploration-c/stones.mjs,number8",
+  "note": "Previous image-generated preview is excluded;this deliverable uses only procedural material pixels."
+}

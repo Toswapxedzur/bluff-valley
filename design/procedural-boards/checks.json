@@ -1,0 +1,202 @@
+[
+  {
+    "number": 1,
+    "key": "amber-crown",
+    "label": "Amber crown",
+    "seed": 41021,
+    "texture": "textures/01.png",
+    "rawSha256": "ebf7d4dcd6ff6b41e6ea7d940401c53494bcd917f41bde9493fade929a645896",
+    "pngSha256": "9cbe5fbc868bb6cdf21247e530e62feb43b3b7d68d84e7c77ca61783db7a2562",
+    "deterministic": true,
+    "verticalLines": 9,
+    "horizontalLines": 9,
+    "renderedIntersections": 81,
+    "grid": {
+      "from": 64,
+      "to": 448,
+      "step": 48,
+      "color": "#1C1A15",
+      "stroke": 4
+    }
+  },
+  {
+    "number": 2,
+    "key": "walnut-flame",
+    "label": "Walnut flame",
+    "seed": 82913,
+    "texture": "textures/02.png",
+    "rawSha256": "dada54f4da95cb7676799654b6f8f72bd79186494e8eb639f67de7fa4fdb93c9",
+    "pngSha256": "1080c1fd8c2f6d1f1d556a8cc91bba50347d7172542dc8543db6561bde282a70",
+    "deterministic": true,
+    "verticalLines": 9,
+    "horizontalLines": 9,
+    "renderedIntersections": 81,
+    "grid": {
+      "from": 64,
+      "to": 448,
+      "step": 48,
+      "color": "#1C1A15",
+      "stroke": 4
+    }
+  },
+  {
+    "number": 3,
+    "key": "curly-amber",
+    "label": "Curly amber",
+    "seed": 58149,
+    "texture": "textures/03.png",
+    "rawSha256": "67ba6f55fd5660a6a4922bb1921d72a5960a49457a71c1862df7db5b73ca3d7c",
+    "pngSha256": "8573f74953f1b6d92ccf7dcd9b3ce70c7e2c9a1fef166c10083ed41c2bcf559a",
+    "deterministic": true,
+    "verticalLines": 9,
+    "horizontalLines": 9,
+    "renderedIntersections": 81,
+    "grid": {
+      "from": 64,
+      "to": 448,
+      "step": 48,
+      "color": "#1C1A15",
+      "stroke": 4
+    }
+  },
+  {
+    "number": 4,
+    "key": "deep-honey",
+    "label": "Deep honey",
+    "seed": 96233,
+    "texture": "textures/04.png",
+    "rawSha256": "fdbb16ba5f6483ee8197edbe7785c28a264c4f973f1672d5ae9d4aba7af220a1",
+    "pngSha256": "7a9cebac5609828614828bbb1f3dc7fa0e4275fae06f1be00946876eb6a4ce15",
+    "deterministic": true,
+    "verticalLines": 9,
+    "horizontalLines": 9,
+    "renderedIntersections": 81,
+    "grid": {
+      "from": 64,
+      "to": 448,
+      "step": 48,
+      "color": "#1C1A15",
+      "stroke": 4
+    }
+  },
+  {
+    "number": 5,
+    "key": "amber-silk",
+    "label": "Amber silk grain",
+    "seed": 572019,
+    "texture": "textures/05.png",
+    "rawSha256": "57b2b0d3585b7e17617dd787fce795b2ceee2d8880e5005ea2d79dd74f504202",
+    "pngSha256": "6532b39b9e81780469bb2f519601555b9d710cdb1688724585d80a76a7a02452",
+    "deterministic": true,
+    "verticalLines": 9,
+    "horizontalLines": 9,
+    "renderedIntersections": 81,
+    "grid": {
+      "from": 64,
+      "to": 448,
+      "step": 48,
+      "color": "#1C1A15",
+      "stroke": 4
+    }
+  },
+  {
+    "number": 6,
+    "key": "caramel-cathedral",
+    "label": "Caramel cathedral",
+    "seed": 683127,
+    "texture": "textures/06.png",
+    "rawSha256": "635542ad44b28a0c977ea573bcaeceababf8201e599eef01c73a56614c92dd18",
+    "pngSha256": "f33359fe8210757e4770005cf7f4054ac7f159c284d06478cb1948abd05d8e97",
+    "deterministic": true,
+    "verticalLines": 9,
+    "horizontalLines": 9,
+    "renderedIntersections": 81,
+    "grid": {
+      "from": 64,
+      "to": 448,
+      "step": 48,
+      "color": "#1C1A15",
+      "stroke": 4
+    }
+  },
+  {
+    "number": 7,
+    "key": "curled-walnut",
+    "label": "Curled warm walnut",
+    "seed": 794231,
+    "texture": "textures/07.png",
+    "rawSha256": "1533b2e5ec6d09cb13bd493c24d5ba14d14c7118e6789d62012928253e29e28f",
+    "pngSha256": "fb5b68bb69da487f3d852f2e08fdc1b806ec584577f7d91176fd4e66e34e56c2",
+    "deterministic": true,
+    "verticalLines": 9,
+    "horizontalLines": 9,
+    "renderedIntersections": 81,
+    "grid": {
+      "from": 64,
+      "to": 448,
+      "step": 48,
+      "color": "#1C1A15",
+      "stroke": 4
+    }
+  },
+  {
+    "number": 8,
+    "key": "amber-cathedral",
+    "label": "Amber cathedral",
+    "seed": 81371,
+    "texture": "textures/08.png",
+    "rawSha256": "23a802b922a6131a4a825787029f0181ee2e999d43e8cdc745a43ff3869a83e7",
+    "pngSha256": "1afea69715b508cffeed1d9349e65673c96c851337a3b4292e8f12d75f7bb593",
+    "deterministic": true,
+    "verticalLines": 9,
+    "horizontalLines": 9,
+    "renderedIntersections": 81,
+    "grid": {
+      "from": 64,
+      "to": 448,
+      "step": 48,
+      "color": "#1C1A15",
+      "stroke": 4
+    }
+  },
+  {
+    "number": 9,
+    "key": "caramel-ribbon",
+    "label": "Caramel ribbon",
+    "seed": 94213,
+    "texture": "textures/09.png",
+    "rawSha256": "d5e27af87c643a2f18bc609eb73e2ee8281b1e37626df169a6b4d26484f68dd1",
+    "pngSha256": "7e00072b26a0567d59bf79ebc6fc4e01e12c42ac2f257cc9023e8f6c07692e22",
+    "deterministic": true,
+    "verticalLines": 9,
+    "horizontalLines": 9,
+    "renderedIntersections": 81,
+    "grid": {
+      "from": 64,
+      "to": 448,
+      "step": 48,
+      "color": "#1C1A15",
+      "stroke": 4
+    }
+  },
+  {
+    "number": 10,
+    "key": "walnut-flame",
+    "label": "Walnut flame",
+    "seed": 107819,
+    "texture": "textures/10.png",
+    "rawSha256": "c7c8c61f8cfaacfc5902912b9b5ef1604adad4d0ec075c7e7e84e66868af1dd5",
+    "pngSha256": "b2de7db60661c30f8057eb7c39834d3e4a51254e48d93e8582e55991ee6f8987",
+    "deterministic": true,
+    "verticalLines": 9,
+    "horizontalLines": 9,
+    "renderedIntersections": 81,
+    "grid": {
+      "from": 64,
+      "to": 448,
+      "step": 48,
+      "color": "#1C1A15",
+      "stroke": 4
+    }
+  }
+]
