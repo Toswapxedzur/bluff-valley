@@ -1,6 +1,6 @@
 import{readFileSync,writeFileSync}from'node:fs';import sharp from'sharp';
 import{renderSmall,renderBoard}from'../../src/lib/poker/composer.js';
-const dir=new URL('./',import.meta.url),record=new URL('../../.agent-sessions/design-1/joker-cards/',import.meta.url),version=Number(process.argv[2]||7);
+const dir=new URL('./',import.meta.url),record=new URL('../../.agent-sessions/design-1/joker-cards/',import.meta.url),version=Number(process.argv[2]||8);
 const inline=svg=>svg.replaceAll(/href="\/deck-parts\/([^\"]+)"/g,(_,file)=>`href="data:image/svg+xml;base64,${readFileSync(new URL('../../static/deck-parts/'+file,import.meta.url)).toString('base64')}"`);
 const unwrap=html=>inline(html.match(/<svg[\s\S]*<\/svg>/)[0]);
 let sheet='<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="660"><rect width="1000" height="660" fill="#192636"/><g fill="#d6dfea" font-family="Arial,sans-serif"><text x="28" y="32" font-size="20" font-weight="600">Normal cards and jokers · matched lettering</text>';

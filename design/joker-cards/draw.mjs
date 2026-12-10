@@ -2,7 +2,7 @@
 import {readFileSync,writeFileSync,mkdirSync}from'node:fs';
 import sharp from'sharp';
 import{PARTS}from'../../src/lib/poker/deck-parts.js';
-const dir=new URL('./',import.meta.url),W=60,H=78,VERSION=Number(process.argv[2]||7);
+const dir=new URL('./',import.meta.url),W=60,H=78,VERSION=Number(process.argv[2]||8);
 const record=new URL('../../.agent-sessions/design-1/joker-cards/',import.meta.url);mkdirSync(record,{recursive:true});
 const INK='#0a1428',RED='#c81e2a';
 const f=n=>Math.round(n*100)/100;
@@ -35,7 +35,7 @@ export function joker(kind,size,version=1){
  if(size==='small'){
   body+=version>=5?glyph('J',5,5,36,color,1.3)+glyph('K',27.69,39.92,36,color,1.3):version>=3?glyph('J',6,6,32,color)+glyph('K',28,35,32,color):version>=2?glyph('J',6,6,32,color)+glyph('K',25,34,32,color):glyph('J',6,6,31,color)+glyph('K',27,36,31,color);
  }else{
-  body+=version>=5?glyph('J',4,4,18,color)+letterO(5.4,25.4,15.2,color)+glyph('K',4,44,18,color):glyph('J',4,5,12,color)+letterO(4,19,11,color)+glyph('K',4,32,12,color);
+  body+=version>=8?glyph('J',4,4,18,color)+glyph('K',4,24,18,color):version>=5?glyph('J',4,4,18,color)+letterO(5.4,25.4,15.2,color)+glyph('K',4,44,18,color):glyph('J',4,5,12,color)+letterO(4,19,11,color)+glyph('K',4,32,12,color);
   const box=version>=5?'x="19.5" y="6" width="35" height="66"':version>=2?'x="14.5" y="9" width="42" height="62"':'x="17" y="10" width="39" height="60"';
   body+=`<image ${box} preserveAspectRatio="xMidYMid meet" href="${art[kind]}"/>`;
  }
