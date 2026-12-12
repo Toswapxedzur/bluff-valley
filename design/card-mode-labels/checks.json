@@ -1,0 +1,98 @@
+[
+  {
+    "key": "landlord",
+    "theme": "dark",
+    "colors": [
+      "#FBF8EF",
+      "#F6F0E1",
+      "#F1E9D3",
+      "#E9DEC0",
+      "#E1D3AD"
+    ],
+    "uniqueIds": true,
+    "resolvedReferences": true,
+    "maxEdgeAlpha": 0,
+    "visiblePixels": 2929,
+    "sha256": "a36f413ed78a2bc7eb524663d9dca080c61ebe5b56074379d66f2d26a9a28449"
+  },
+  {
+    "key": "landlord",
+    "theme": "light",
+    "colors": [
+      "#6E685B",
+      "#565146",
+      "#3E3A31",
+      "#2D2A23",
+      "#1C1A15"
+    ],
+    "uniqueIds": true,
+    "resolvedReferences": true,
+    "maxEdgeAlpha": 0,
+    "visiblePixels": 2929,
+    "sha256": "635d1cd2f687d1b227aa8f2e206042d8e8aee616e04b6dfd92d0899d8170184c"
+  },
+  {
+    "key": "guandan",
+    "theme": "dark",
+    "colors": [
+      "#FBF8EF",
+      "#F6F0E1",
+      "#F1E9D3",
+      "#E9DEC0",
+      "#E1D3AD"
+    ],
+    "uniqueIds": true,
+    "resolvedReferences": true,
+    "maxEdgeAlpha": 0,
+    "visiblePixels": 3632,
+    "sha256": "adfe79e3092c1bfa9327e6c065d7de048eb76c9181476701cadff7a1d2c9281c"
+  },
+  {
+    "key": "guandan",
+    "theme": "light",
+    "colors": [
+      "#6E685B",
+      "#565146",
+      "#3E3A31",
+      "#2D2A23",
+      "#1C1A15"
+    ],
+    "uniqueIds": true,
+    "resolvedReferences": true,
+    "maxEdgeAlpha": 0,
+    "visiblePixels": 3632,
+    "sha256": "b188f96fbf645b960c3798ad261595b60efb24816578099763f711ebd572c751"
+  },
+  {
+    "key": "omaha",
+    "theme": "dark",
+    "colors": [
+      "#F1E9D3",
+      "#E1D3AD",
+      "#FBF8EF",
+      "#3E3A31",
+      "#6E685B"
+    ],
+    "uniqueIds": true,
+    "resolvedReferences": true,
+    "maxEdgeAlpha": 0,
+    "visiblePixels": 3736,
+    "sha256": "8826a4b159c15084e78ec35278115d3d3f2417b28ca2b0824b517de6522b8b37"
+  },
+  {
+    "key": "omaha",
+    "theme": "light",
+    "colors": [
+      "#3E3A31",
+      "#1C1A15",
+      "#6E685B",
+      "#F1E9D3",
+      "#FBF8EF"
+    ],
+    "uniqueIds": true,
+    "resolvedReferences": true,
+    "maxEdgeAlpha": 0,
+    "visiblePixels": 3736,
+    "sha256": "4ac978c4b2a12853bdf471315addffd212dca780524c9afa688da9f067b96d90"
+  }
+]

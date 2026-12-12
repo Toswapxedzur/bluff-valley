@@ -1,0 +1,32 @@
+{
+  "date": "2026-12-12",
+  "scope": "Design proposal only; no owner selection, mode registration or game implementation",
+  "labels": [
+    {
+      "key": "landlord",
+      "label": "Landlord",
+      "meaning": "An auction gavel: the bidding phase determines the solo landlord.",
+      "source": "exploration-b/candidates.js",
+      "sourceSha256": "9583c6c357c86c31d0cee2e565bc5ad4ffba3eeb847b25b930f8c828fcda41d8"
+    },
+    {
+      "key": "guandan",
+      "label": "Guandan",
+      "meaning": "Two connected partnerships climb in staggered formation: fixed two-versus-two and progression.",
+      "source": "exploration-c/candidates.mjs",
+      "sourceSha256": "58435b68a1ae0a1ebb3dd2532e8b942189d470e18f52af0d4f26f35004fe0d62"
+    },
+    {
+      "key": "omaha",
+      "label": "Omaha",
+      "meaning": "Four separate physical chips: four sources, distinct from Hold’em stacks",
+      "source": "exploration-a/icons.mjs",
+      "sourceSha256": "a9b0b6979f2dea206f6ca1ddb0f58505b866bb4adc0a0140259e6296ef980209"
+    }
+  ],
+  "artifacts": {
+    "labels.png": "aaffe3389ce63beb0f26a5cd18d43bec55799a4f057c21a189018db6a79ed51f",
+    "lobby-preview.png": "c8b17df588eabfd514a19c197e96896bc0e53473609cb2683255d61d1f37651b",
+    "alternatives.png": "d9b684f62082dffbd936b11622191389856bc07102da05a45064d3bfb52b1b8b"
+  }
+}
