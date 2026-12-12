@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-12",
+  "ownerRequest": "Are we ready? If we are, then tell implementer to implement. We add the three game mode. First under three separate category. So we have now six category",
+  "authorizedOutcome": "Implement Landlord, Guandan and Omaha, initially as three separate lobby categories alongside Hold’em, Big Two and Blackjack.",
+  "categories": ["Hold’em", "Big Two", "Blackjack", "Landlord", "Guandan", "Omaha"],
+  "labelAssetRevision": "812726b5c79b9b2a81918e34f5584aa9da0cffb4",
+  "labelSet": {"landlord": "auction gavel", "guandan": "two partnerships", "omaha": "four individual chips"},
+  "implementationOwner": "Bluff Valley — Execution",
+  "implementationThreadId": "01a24a47-cbbd-73a3-9363-dcdeeeda5529",
+  "deploymentScope": "Existing Mini2 local execution preview; no production deployment inferred",
+  "note": "Ready to begin implementation. Detailed rule/settlement defaults must be explicit and verified by the implementer; unrelated proposed modes and settings are not included. Dispatch is recorded separately and must not be inferred from this approval file."
+}

@@ -8,6 +8,8 @@ Owner request, December12: design labels for Landlord, Guandan and Omaha. Interp
 - `alternatives.svg/png`: nine independently originated candidates arranged in A/B/C rows, retained for meaningful owner choices.
 - `assets/`: theme-specific proposed standalone SVGs. Game names are accessible titles and external labels, not painted letters inside symbols.
 - `proposal.json`: source paths/hashes, symbol interpretations and final sheet hashes. Author's proposed combination, not owner selection.
+- `approval-20261212.json`: later owner authorization to implement the latest trio and three additional separate categories, yielding six. This supersedes the original proposal's unapproved status for that integration scope.
+- `implementation-brief.md`: canonical Execution handoff, with rule baselines, source assets, integration/acceptance boundaries and honest dispatch status. Approval/file availability is distinct from a sent chat message or completed implementation.
 - `checks.json`: direct final SVG/palette/alpha-boundary checks.
 - `exploration-a/`: cap, link and four-chip object studies.
 - `exploration-b/`: independent auction gavel, interlinked partnership, four-source pot studies.
