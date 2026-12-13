@@ -1,0 +1,503 @@
+diff --git a/BOT-MODELS.md b/BOT-MODELS.md
+index d9ebbc0..3072f73 100644
+--- a/BOT-MODELS.md
++++ b/BOT-MODELS.md
+@@ -1,14 +1,43 @@
+ # Bot strategies and pretrained assets
+ 
+-The three current games have public-information playing policies and pretrained inference
+-adapters. These are playing policies, not models of an individual human's action
+-probabilities, and their integration does not establish that they beat our old bots.
++Bots use their own cards and public table information. Simulation results against
++other bots do not establish how difficult or enjoyable a game feels to a human.
+ 
+ | Game | Default strategy | Limits |
+ | --- | --- | --- |
+ | Hold’em | Bayesian opponent ranges, sampled runouts and legal variable-size betting | Approximate one-response lookahead; MY-leam retained as rollback/fallback |
+ | Big Two | Published DMC 3p/4p checkpoints; best legal Q score | 13-card hands, 3 or 4 players; other configurations use the existing heuristic |
+ | Blackjack | Published v6 transformer on matching rules | Six decks, H17, American peek, late surrender, 3:2; our default single-deck S17 table retains basic strategy |
++| Landlord | DouZero-WP scores all legal rank combinations and passing | Existing auction policy and legal fallback |
++| Guandan | Existing partnership policy | DanKS-Train evaluated offline only |
++| Omaha | Poker strategy | Four-card pot-limit high |
++
++## Landlord card play
++
++Install all three CPU models before starting or restarting the server.
++
++```sh
++node scripts/setup-landlord-models.js
++node --test src/lib/server/poker/bot/landlord-strategy.test.js
++```
++
++The installer downloads [pinned ONNX exports](https://huggingface.co/palemoky/douzero-baselines/tree/57b3914046c2a0877016b8b8830fd07cf5b0ba08/models_onnx/douzero_WP)
++of [DouZero-WP](https://github.com/kwai/DouZero) (Apache-2.0). An optional
++directory argument supplies offline copies named `douzero_WP_landlord.onnx`,
++`douzero_WP_landlord_down.onnx` and `douzero_WP_landlord_up.onnx`. Both
++setup and inference check SHA-256 against `landlord-models.js`. The binary
++assets are excluded from Git. Runtime never downloads weights. The installed
++model test checks three PyTorch reference scores and plays complete hands.
++
++The role cycle starts with the winning bidder and continues in play order.
++Only plays and passes enter the history. The model receives the acting hand,
++combined unseen ranks, public moves, counts, pile and bomb count. Suits have
++no strategic meaning here. The bot scores one legal representative per rank
++combination, including airplane and quad attachments, plus passing when legal.
++It chooses the highest win score. Forced replies skip inference. The server
++still validates each action. Bids, timeouts and fallback play use the existing
++rules. Set `BOT_MODELS_DISABLED=1` to disable pretrained inference globally.
++See the general asset setup below for directory and restart settings.
+ 
+ ## Hold'em probability model
+ 
+diff --git a/package-info.md b/package-info.md
+index 32a0801..709b301 100644
+--- a/package-info.md
++++ b/package-info.md
+@@ -14,6 +14,9 @@ active checkout or merge those releases into `main`.
+ `BOT-MODELS.md` documents bot policies, pretrained checkpoint provenance,
+ compatibility limits and setup. Downloaded checkpoints and converted assets live
+ in ignored `var/bot-models/`; `.venv-bot-models/` is the local conversion runtime.
++`scripts/setup-landlord-models.js` installs the three pinned DouZero-WP roles.
++`src/lib/server/poker/bot/landlord-strategy.js` handles card play and
++`landlord-strategy.test.js` checks the legal moves, observations and scores.
+ Hold'em's public-only Bayesian learning state is `var/holdem-learning.json`;
+ `scripts/calibrate-range-bot.js` evaluates learning and play in isolated simulations.
+ `var/banners/` holds private player uploads and is also excluded from Git.
+diff --git a/scripts/setup-landlord-models.js b/scripts/setup-landlord-models.js
+new file mode 100644
+index 0000000..fa9bd13
+--- /dev/null
++++ b/scripts/setup-landlord-models.js
+@@ -0,0 +1,36 @@
++// Install separately from server startup. An optional directory supplies verified offline copies.
++import { createHash, randomUUID } from "node:crypto";
++import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
++import { resolve } from "node:path";
++import { landlordModels, revision } from "../src/lib/server/poker/bot/landlord-models.js";
++
++const directory = resolve(process.env.BOT_MODEL_DIR || "var/bot-models");
++const base = "https://huggingface.co/palemoky/douzero-baselines/resolve/" + revision + "/models_onnx/douzero_WP/";
++async function download(url) {
++  const response = await fetch(url, { signal: AbortSignal.timeout(120000) });
++  if (!response.ok) throw new Error("Download failed with status " + response.status);
++  return Buffer.from(await response.arrayBuffer());
++}
++async function install(file, contents) {
++  const path = resolve(directory, file), temp = path + "." + randomUUID();
++  try {
++    await writeFile(temp, contents, { flag: "wx" });
++    await rename(temp, path);
++  } finally {
++    await rm(temp, { force: true });
++  }
++}
++
++const verified = [];
++for (const [name, sha256] of Object.entries(landlordModels)) {
++  const file = name + ".onnx", source = base + file.replace(/^douzero_WP_/, "");
++  const bytes = process.argv[2] ? await readFile(resolve(process.argv[2], file)) : await download(source);
++  if (createHash("sha256").update(bytes).digest("hex") !== sha256) throw new Error("Checksum mismatch for " + file);
++  verified.push({ bytes, metadata: { name, sha256, source, revision, license: "Apache-2.0" } });
++}
++await mkdir(directory, { recursive: true });
++for (const { bytes, metadata } of verified) {
++  await install(metadata.name + ".onnx", bytes);
++  await install(metadata.name + ".json", JSON.stringify(metadata, null, 2) + "\n");
++  console.log("Installed " + metadata.name);
++}
+diff --git a/src/lib/server/poker/bot/landlord-models.js b/src/lib/server/poker/bot/landlord-models.js
+new file mode 100644
+index 0000000..1db1047
+--- /dev/null
++++ b/src/lib/server/poker/bot/landlord-models.js
+@@ -0,0 +1,7 @@
++// SHA-256 pins for the Apache-2.0 DouZero-WP ONNX conversions.
++export const revision = "57b3914046c2a0877016b8b8830fd07cf5b0ba08";
++export const landlordModels = Object.freeze({
++  douzero_WP_landlord: "5ba2f1bb414483a3ecdf0d000159c1322b02e2d096e6d83be8a18765b56d6d32",
++  douzero_WP_landlord_down: "9b816457615f8007dd3a657dde1f78dac4fec7c3b0041f6f89321a1c6335cbd1",
++  douzero_WP_landlord_up: "244ec62a549a0141c6532dffd02bee7675621d095cb194362b47c8a923c95883"
++});
+diff --git a/src/lib/server/poker/bot/landlord-strategy.js b/src/lib/server/poker/bot/landlord-strategy.js
+new file mode 100644
+index 0000000..44711e4
+--- /dev/null
++++ b/src/lib/server/poker/bot/landlord-strategy.js
+@@ -0,0 +1,151 @@
++import { climbingDecision, landlord } from "../games/partnership.js";
++import { classify } from "../games/climbing-plays.js";
++import { predictModel, recordModelDecision } from "./pretrained-runtime.js";
++import { landlordModels } from "./landlord-models.js";
++
++const ranks = "3456789TJQKA2BR";
++const deck = landlord.deck();
++const roles = ["landlord", "landlord_down", "landlord_up"];
++
++// One physical representative per rank multiset. The engine remains the
++// authority on attachments, bomb exceptions and whether a reply beats the pile.
++export function landlordMoves({ hand, combination, canPass }) {
++  const groups = [...ranks].map(rank => hand.filter(card => card[0] === rank));
++  const moves = [];
++  function add(cards) {
++    if (classify(cards, undefined, combination)) moves.push(cards);
++  }
++  function attach(body, count, paired, distinct) {
++    const size = body.length + count * (paired ? 2 : 1);
++    if (size > hand.length || (combination && combination.size !== size)) return;
++    const wings = groups.filter(group => group.length && !body.includes(group[0]));
++    function pick(cards, start, left) {
++      if (!left) return add(cards);
++      for (let i = start; i < wings.length; i++) {
++        const wing = wings[i];
++        if (!paired) pick([...cards, wing[0]], i + 1, left - 1);
++        // A pair can fill two single slots on an airplane, but not on a quad.
++        if (wing.length >= 2 && (paired || (!distinct && left >= 2))) {
++          pick([...cards, wing[0], wing[1]], i + 1, left - (paired ? 1 : 2));
++        }
++      }
++    }
++    pick(body, 0, count);
++  }
++  for (const group of groups) {
++    for (let n = 1; n <= group.length; n++) add(group.slice(0, n));
++    if (group.length >= 3) {
++      for (const paired of [false, true]) attach(group.slice(0, 3), 1, paired, true);
++    }
++    if (group.length === 4) {
++      for (const paired of [false, true]) attach(group, 2, paired, true);
++    }
++  }
++  if (groups[13].length && groups[14].length) add([...groups[13], ...groups[14]]);
++  for (const [width, min] of [[1, 5], [2, 3], [3, 2]]) {
++    for (let start = 0; start + min <= 12; start++) {
++      const run = [];
++      for (let i = start; i < 12 && groups[i].length >= width; i++) {
++        run.push(...groups[i].slice(0, width));
++        const count = i - start + 1;
++        if (count < min) continue;
++        add([...run]);
++        if (width === 3) {
++          for (const paired of [false, true]) attach([...run], count, paired, false);
++        }
++      }
++    }
++  }
++  if (canPass) moves.push([]);
++  return moves;
++}
++
++function encode(cards) {
++  const bits = Array(54).fill(0);
++  for (const card of cards) {
++    const rank = ranks.indexOf(card[0]);
++    let index = rank < 13 ? 4 * rank : 52 + rank - 13;
++    while (bits[index]) index++;
++    bits[index] = 1;
++  }
++  return bits;
++}
++const hot = (n, index) => Array.from({ length: n }, (_, i) => Number(i === index));
++
++// DouZero's role order follows the play cycle, independent of absolute seats.
++// Infer the opponents' combined cards by subtraction, never their allocation.
++export function landlordObservation({ hand, landlord, playHistory, pileCards, bombs }, seat) {
++  const role = (seat - landlord + 3) % 3;
++  const plays = [[], [], []], last = [[], [], []];
++  const unseen = new Set(deck);
++  for (const card of [...hand, ...playHistory.flat()]) {
++    if (!unseen.delete(card)) throw new Error("Invalid visible cards");
++  }
++  playHistory.forEach((cards, i) => {
++    plays[i % 3].push(...cards);
++    last[i % 3] = cards;
++  });
++  const left = plays.map((cards, i) => (i ? 17 : 20) - cards.length);
++  if (playHistory.length % 3 !== role || left[role] !== hand.length || left.some(n => n < 1)) {
++    throw new Error("Inconsistent Landlord history");
++  }
++  const pile = encode(pileCards), mate = 3 - role;
++  const context = role === 0
++    ? [pile, encode(plays[2]), encode(plays[1]), hot(17, left[2] - 1), hot(17, left[1] - 1)]
++    : [encode(plays[0]), encode(plays[mate]), pile, encode(last[0]), encode(last[mate]),
++      hot(20, left[0] - 1), hot(17, left[mate] - 1)];
++  const x = [encode(hand), encode(unseen), ...context, hot(15, bombs)].flat();
++  const z = [...Array(15).fill([]), ...playHistory.slice(-15)].slice(-15).flatMap(encode);
++  return { name: "douzero_WP_" + roles[role], x, z };
++}
++
++export function landlordInputs({ x, z }, moves) {
++  const n = moves.length, width = x.length + 54;
++  const features = new Float32Array(n * width), history = new Float32Array(n * 810);
++  moves.forEach((cards, i) => {
++    features.set(x, i * width);
++    features.set(encode(cards), i * width + x.length);
++    history.set(z, i * 810);
++  });
++  return { x: { data: features, dims: [n, width] }, z: { data: history, dims: [n, 5, 162] } };
++}
++
++const warned = new Set();
++export function createLandlordStrategy(predict = predictModel) {
++  return {
++    async decide({ turn, seat }) {
++      if (turn.bids) return climbingDecision(turn);
++      function fallback(reason) {
++        recordModelDecision("landlord", reason);
++        if (!warned.has(reason)) {
++          warned.add(reason);
++          console.warn("[bot-model] landlord using existing strategy due to " + reason);
++        }
++        return climbingDecision(turn);
++      }
++      if (process.env.BOT_MODELS_DISABLED === "1") return fallback("disabled");
++      try {
++        const observation = landlordObservation(turn, seat);
++        const moves = landlordMoves(turn);
++        if (!moves.length) return fallback("no candidates");
++        let best = moves[0], score = -Infinity;
++        // Limit tensor allocations on hands with many airplane attachments.
++        if (moves.length > 1) {
++          for (let start = 0; start < moves.length; start += 128) {
++            const batch = moves.slice(start, start + 128);
++            const values = await predict(observation.name, landlordInputs(observation, batch), landlordModels[observation.name]);
++            if (values.length !== batch.length || !values.every(Number.isFinite)) return fallback("invalid scores");
++            values.forEach((value, i) => {
++              if (value > score) { best = batch[i]; score = value; }
++            });
++          }
++          recordModelDecision("landlord");
++        }
++        return best.length ? { type: "play", cards: best } : { type: "pass" };
++      } catch {
++        return fallback("model or observation unavailable");
++      }
++    }
++  };
++}
++export const landlordStrategy = createLandlordStrategy();
+diff --git a/src/lib/server/poker/bot/landlord-strategy.test.js b/src/lib/server/poker/bot/landlord-strategy.test.js
+new file mode 100644
+index 0000000..c954c82
+--- /dev/null
++++ b/src/lib/server/poker/bot/landlord-strategy.test.js
+@@ -0,0 +1,139 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { landlord, climbingDecision } from "../games/partnership.js";
++import { classify } from "../games/climbing-plays.js";
++import { shuffle } from "../engine/cards.js";
++import { landlordModels } from "./landlord-models.js";
++import { createLandlordStrategy, landlordInputs, landlordMoves, landlordObservation, landlordStrategy } from "./landlord-strategy.js";
++import { modelDiagnostics, predictModel } from "./pretrained-runtime.js";
++
++const start = (firstSeat = 2, deck = landlord.deck()) => landlord.startRound({
++  players: [0, 1, 2].map(seat => ({ seat, stack: 100 })), config: { firstSeat, minBet: 1 }, deck
++});
++const act = (s, action) => landlord.applyAction(s, { seat: s.toActSeat, ...action }).state;
++const bid = { type: "bid", amount: 3 };
++const ctx = s => ({ turn: landlord.turnInfo(s, s.toActSeat), seat: s.toActSeat });
++const key = cards => cards.map(c => c[0]).sort().join("");
++const physical = ranks => {
++  const deck = landlord.deck();
++  return [...ranks].map(rank => deck.splice(deck.findIndex(c => c[0] === rank), 1)[0]);
++};
++
++test("Landlord move enumeration equals legal subsets including attachments, bombs and passes", () => {
++  for (const ranks of ["333444556677BR", "3333444455BR", "3456789TJQKA2", "333444555666"]) {
++    const hand = physical(ranks);
++    for (const pile of ["", "3", "33344456", "3333"]) {
++      const combination = classify(physical(pile));
++      const moves = landlordMoves({ hand, combination, canPass: !!pile });
++      const expected = new Set(pile ? [""] : []);
++      for (let mask = 1; mask < 2 ** hand.length; mask++) {
++        const cards = hand.filter((_, i) => mask & (1 << i));
++        if (classify(cards, undefined, combination)) expected.add(key(cards));
++      }
++      assert.equal(moves.length, expected.size, ranks + " over " + pile);
++      assert.deepEqual(new Set(moves.map(key)), expected);
++    }
++  }
++});
++
++test("auction uses existing bids, history starts at the winning seat and includes passes", async () => {
++  let s = start();
++  assert.deepEqual(await landlordStrategy.decide(ctx(s)), climbingDecision(ctx(s).turn));
++  s = act(act(s, { type: "pass" }), bid);
++  assert.deepEqual(ctx(s).turn.playHistory, []);
++  const cards = [ctx(s).turn.hand[0]];
++  s = act(s, { type: "play", cards });
++  s = act(s, { type: "pass" });
++  const { turn, seat } = ctx(s);
++  assert.deepEqual(turn.playHistory, [cards, []]);
++  const before = landlordObservation(turn, seat);
++  assert.equal(before.name, "douzero_WP_landlord_up");
++  assert.equal(before.z.slice(-108, -54).reduce((a, b) => a + b), 1);
++  assert.ok(before.z.slice(-54).every(n => n === 0));
++  turn.playHistory[0].pop();
++  assert.deepEqual(s.playHistory, [cards, []]);
++  // Swapping unseen cards between the other seats cannot change any input.
++  const [a, b] = s.players.filter(p => p.seat !== seat);
++  [a.hand[0], b.hand[0]] = [b.hand[0], a.hand[0]];
++  assert.deepEqual(landlordObservation(ctx(s).turn, seat), before);
++  s = act(s, { type: "pass" });
++  assert.equal(s.toActSeat, s.landlord);
++  assert.deepEqual(ctx(s).turn.pileCards, []);
++  assert.deepEqual(ctx(s).turn.playHistory, [cards, [], []]);
++});
++
++test("scores across batches compete globally and pass is an explicit reply", async () => {
++  const context = ctx(act(start(), bid));
++  context.turn.hand = physical("333444555666778899TT");
++  const moves = landlordMoves(context.turn);
++  assert.ok(moves.length > 128);
++  let calls = 0;
++  const fake = createLandlordStrategy(async (name, { x, z }, hash) => {
++    assert.equal(hash, landlordModels[name]);
++    assert.equal(x.dims[1], 373);
++    assert.deepEqual(z.dims, [x.dims[0], 5, 162]);
++    assert.ok(x.dims[0] <= 128);
++    return Array.from({ length: x.dims[0] }, () => ++calls);
++  });
++  assert.deepEqual(await fake.decide(context), { type: "play", cards: moves.at(-1) });
++  assert.equal(calls, moves.length);
++  const s = act(start(), bid);
++  const reply = ctx(act(s, { type: "play", cards: [ctx(s).turn.hand[0]] }));
++  assert.deepEqual(await createLandlordStrategy(async (_, { x }) =>
++    Array.from({ length: x.dims[0] }, (_, i) => i)).decide(reply), { type: "pass" });
++});
++
++test("missing files, incorrect pins, disabled inference and invalid scores fall back legally", async t => {
++  const directory = mkdtempSync(join(tmpdir(), "landlord-test-"));
++  const env = { ...process.env };
++  t.after(() => {
++    for (const k of ["BOT_MODELS_DISABLED", "BOT_MODEL_DIR"]) {
++      if (env[k] == null) delete process.env[k];
++      else process.env[k] = env[k];
++    }
++    rmSync(directory, { recursive: true, force: true });
++  });
++  const context = ctx(act(start(), bid)), expected = climbingDecision(context.turn);
++  process.env.BOT_MODELS_DISABLED = "1";
++  assert.deepEqual(await landlordStrategy.decide(context), expected);
++  delete process.env.BOT_MODELS_DISABLED;
++  process.env.BOT_MODEL_DIR = directory;
++  assert.deepEqual(await landlordStrategy.decide(context), expected);
++  const name = "douzero_WP_landlord_down";
++  writeFileSync(join(directory, name + ".json"), JSON.stringify({ name, sha256: "0".repeat(64) }));
++  await assert.rejects(predictModel(name, {}, landlordModels[name]), /unexpected model revision/);
++  for (const predict of [async () => [], async (_, { x }) => Array(x.dims[0]).fill(NaN)]) {
++    assert.deepEqual(await createLandlordStrategy(predict).decide(context), expected);
++  }
++});
++
++const installed = Object.keys(landlordModels).every(name => existsSync(join(process.env.BOT_MODEL_DIR || "var/bot-models", name + ".onnx")));
++test("installed WP roles match PyTorch scores and play through settlement", { skip: !installed }, async () => {
++  // Upstream get_obs and .ckpt scores for an unshuffled deal, first card, pass, pass.
++  let s = act(start(), bid);
++  for (const expected of [0.5505579, 0.24818337, -0.7030331]) {
++    const { turn, seat } = ctx(s);
++    const obs = landlordObservation(turn, seat), cards = turn.canPass ? [] : [turn.hand[0]];
++    const input = landlordInputs(obs, [cards]);
++    const [score] = await predictModel(obs.name, input, landlordModels[obs.name]);
++    assert.ok(Math.abs(score - expected) < 1e-4);
++    s = act(s, cards.length ? { type: "play", cards } : { type: "pass" });
++  }
++  let seed = 20261213;
++  const rng = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
++  const before = modelDiagnostics().landlord ?? { used: 0, fallbacks: {} };
++  for (let i = 0; i < 6; i++) {
++    s = act(start(i % 3, shuffle(landlord.deck(), rng)), bid);
++    while (!landlord.isComplete(s)) {
++      assert.ok(s.playHistory.length < 162);
++      s = act(s, await landlordStrategy.decide(ctx(s)));
++    }
++    assert.equal(landlord.settle(s).reduce((sum, p) => sum + p.delta, 0), 0);
++  }
++  const after = modelDiagnostics().landlord;
++  assert.ok(after.used > before.used);
++  assert.deepEqual(after.fallbacks, before.fallbacks);
++});
+diff --git a/src/lib/server/poker/bot/manager.js b/src/lib/server/poker/bot/manager.js
+index 9fe81fc..9969115 100644
+--- a/src/lib/server/poker/bot/manager.js
++++ b/src/lib/server/poker/bot/manager.js
+@@ -19,13 +19,14 @@ import { BJ_TIERS } from "./blackjack-strategy.js";
+ import { BT_TIERS } from "./big-two-strategy.js";
+ import { pretrainedBigTwoStrategy, pretrainedBlackjackStrategy } from "./pretrained-strategies.js";
+ 
++import { landlordStrategy } from "./landlord-strategy.js";
+ import { climbingDecision } from "../games/partnership.js";
+ import { pokerStrategy } from "./poker-strategy.js";
+ 
+ // A dedicated strategy for each supported game, using only its redacted turn.
+ const climbingBrain = { strategy: { decide: ({turn}) => climbingDecision(turn) } };
+ const GAME_BRAINS = {
+-  landlord: climbingBrain, guandan: climbingBrain, omaha: { strategy: pokerStrategy },
++  landlord: { strategy: landlordStrategy }, guandan: climbingBrain, omaha: { strategy: pokerStrategy },
+   blackjack: { strategy: pretrainedBlackjackStrategy, tier: Object.freeze({ ...BJ_TIERS.basic, key: "standard", name: "Standard" }) },
+   "big-two": { strategy: pretrainedBigTwoStrategy, tier: Object.freeze({ ...BT_TIERS.basic, key: "standard", name: "Standard" }) }
+ };
+diff --git a/src/lib/server/poker/bot/pretrained-runtime.js b/src/lib/server/poker/bot/pretrained-runtime.js
+index 9a72b29..e210ea0 100644
+--- a/src/lib/server/poker/bot/pretrained-runtime.js
++++ b/src/lib/server/poker/bot/pretrained-runtime.js
+@@ -13,11 +13,12 @@ export function recordModelDecision(name, reason = null) {
+ }
+ export function modelDiagnostics() { return structuredClone(Object.fromEntries(diagnostics)); }
+ 
+-export function loadModel(name) {
+-  const key = `${directory()}:${name}`;
++export function loadModel(name, expectedHash) {
++  const key = `${directory()}:${name}:${expectedHash ?? ""}`;
+   if (!sessions.has(key)) sessions.set(key, (async () => {
+     const metadata = JSON.parse(await readFile(resolve(directory(), `${name}.json`), "utf8"));
+     if (metadata.name !== name || !/^[a-f0-9]{64}$/.test(metadata.sha256 || "")) throw new Error("invalid model manifest");
++    if (expectedHash && metadata.sha256 !== expectedHash) throw new Error("unexpected model revision");
+     const bytes = await readFile(resolve(directory(), `${name}.onnx`));
+     if (createHash("sha256").update(bytes).digest("hex") !== metadata.sha256) throw new Error("model checksum mismatch");
+     const session = await ort.InferenceSession.create(bytes, {
+@@ -28,8 +29,8 @@ export function loadModel(name) {
+   return sessions.get(key);
+ }
+ 
+-export async function predictModel(name, inputs) {
+-  const { session } = await loadModel(name);
++export async function predictModel(name, inputs, expectedHash) {
++  const { session } = await loadModel(name, expectedHash);
+   const feeds = {};
+   for (const [key, input] of Object.entries(inputs)) {
+     feeds[key] = new ort.Tensor(input.type || "float32", input.data, input.dims);
+diff --git a/src/lib/server/poker/games/partnership.js b/src/lib/server/poker/games/partnership.js
+index 2810d25..f1e7b19 100644
+--- a/src/lib/server/poker/games/partnership.js
++++ b/src/lib/server/poker/games/partnership.js
+@@ -57,6 +57,7 @@ function start(game, ctx) {
+     pile: [], pilePlayer: null, combination: null, passes: 0, bid: 0, landlord: null, bombs: 0,
+     order: [], tributes: [], toActSeat: ctx.config.firstSeat ?? 0, results: null, winner: null };
+   for (let n = 0; n < (gd ? 27 : 17); n++) for (const p of players) p.hand.push(s.deck[s.deckPos++]);
++  if (!gd) s.playHistory = [];
+   if (gd) {
+     s.match = structuredClone(ctx.config.match ?? { levels:[0,0], attempts:[0,0], declarer:0 });
+     s.level = LEVELS[s.match.levels[s.match.declarer]];
+@@ -138,6 +139,8 @@ function act(prev, action) {
+       }
+     }
+   }
++  // Play always starts with the landlord. A pass occupies its own history slot.
++  if (s.playHistory && prev.phase === "play") s.playHistory.push(action.type === "play" ? [...action.cards] : []);
+   return { state:s, events:[{type:action.type,seat}] };
+ }
+ 
+@@ -147,6 +150,9 @@ function turnInfo(s, seat) {
+   return { shedGame:true, combo:true, game:s.game, hand:[...player(s,seat).hand], level:s.level,
+     bids:s.phase === "auction" ? [1,2,3].filter(n => n > s.bid) : null,
+     canPass:s.phase === "auction" || !!s.pile.length, pileCards:[...s.pile], combination:s.combination,
++    ...(s.playHistory && s.phase === "play" ? {
++      landlord:s.landlord, bombs:s.bombs, playHistory:s.playHistory.map(cards => [...cards])
++    } : {}),
+     partnerLeads:ally };
+ }
+ export function climbingDecision(turn) {
